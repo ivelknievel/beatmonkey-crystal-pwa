@@ -37,3 +37,6 @@ dist-ssr
 # Python test caches
 __pycache__/
 *.py[cod]
+
+# White Label dev slice build output (never deployed from here)
+/dist-wl/
