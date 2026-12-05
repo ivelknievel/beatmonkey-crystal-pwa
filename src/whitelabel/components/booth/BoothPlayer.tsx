@@ -7,6 +7,7 @@ import {
   effectiveDuration, isInMixZone, shouldOfferUndo, spanIndexAt, type SheetState,
 } from '../../lib/boothLogic';
 import { extractFestivalName, formatDeckTime, isIdTrack } from '../../lib/wlLogic';
+import { vinylColor } from '../../lib/vinylColor';
 import { useKnownFestivalNames, useWlSets } from '../../data/library';
 import { useWlUiStore } from '../../state/wlUiStore';
 import { useWlNavigate, useWlPathname } from '../../state/nav';
@@ -183,7 +184,7 @@ export function BoothPlayer() {
       </div>
       {nowTrack}
       {error && <div className="booth-error" role="alert">{error}</div>}
-      <TurntablePlatter duration={duration} pos={pos} isPlaying={isPlaying} spans={spans} labelBackground={label} catNo={catNo}
+      <TurntablePlatter duration={duration} pos={pos} isPlaying={isPlaying} spans={spans} labelBackground={label} catNo={catNo} setId={set.id} vinylColor={vinylColor(set.id)}
         readPos={readPlayhead} onJogPreview={setJogPos} onJogEnd={(t, from) => jump(t, from)}
         onSkip={d => jump(readPlayhead() + d)} onTogglePlay={togglePlay} />
       <div className="scrub">

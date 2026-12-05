@@ -7,6 +7,7 @@ import { buildShareUrl } from '../../utils/shareLinks';
 import type { SetInfo, TrackCue } from '../../types';
 import { toWlSets, useKnownFestivalNames, useWlLibraryStatus, useWlSets, type WlSet } from '../data/library';
 import { formatDeckTime, formatDuration, isIdTrack, resolveCurrentTrackIndex } from '../lib/wlLogic';
+import { vinylColor } from '../lib/vinylColor';
 import { useWlUiStore } from '../state/wlUiStore';
 import { useWlPathname, useWlNavigate } from '../state/nav';
 import { SleeveFace, useSleeveStyle, labelBackground, useArtworkOk } from '../components/Sleeve';
@@ -106,7 +107,7 @@ export function SetScreen() {
       </div>
       <div className="hero" aria-hidden="true">
         <div className="sleevebig">
-          <div className="vinyl"><div className="lb" style={{ background: labelBackground(set, artworkOk) }} /></div>
+          <div className="vinyl" data-vinyl-id={set.id} data-vinyl-color={vinylColor(set.id)} style={{ backgroundColor: vinylColor(set.id) }}><div className="lb" style={{ background: labelBackground(set, artworkOk) }} /></div>
           <div className={`cover sleeve ${style}`}><SleeveFace set={set} style={style} /></div>
         </div>
       </div>

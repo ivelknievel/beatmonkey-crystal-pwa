@@ -14,6 +14,8 @@ interface Props {
   spans: TrackSpan[];
   labelBackground: string;
   catNo: string;
+  setId: string;
+  vinylColor: string;
   readPos: () => number;
   onJogPreview: (t: number | null) => void;
   onJogEnd: (target: number, from: number) => void;
@@ -22,7 +24,7 @@ interface Props {
 }
 
 /** HANDOFF §5.2 turntable: track rings, current-track band, tone arm, jog wheel, double-tap skips. */
-export function TurntablePlatter({ duration, pos, isPlaying, spans, labelBackground, catNo, readPos, onJogPreview, onJogEnd, onSkip, onTogglePlay }: Props) {
+export function TurntablePlatter({ duration, pos, isPlaying, spans, labelBackground, catNo, setId, vinylColor, readPos, onJogPreview, onJogEnd, onSkip, onTogglePlay }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const recRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -71,7 +73,7 @@ export function TurntablePlatter({ duration, pos, isPlaying, spans, labelBackgro
     const W = 600, R = 300, rOut = R * 0.975, rIn = R * 0.36;
     const rad = (t: number) => grooveRadius(t, duration, rOut, rIn);
     g.clearRect(0, 0, W, W);
-    g.fillStyle = '#0b0b0b'; g.beginPath(); g.arc(R, R, R, 0, Math.PI * 2); g.fill();
+    g.fillStyle = vinylColor; g.beginPath(); g.arc(R, R, R, 0, Math.PI * 2); g.fill();
     for (let r = rIn, k = 0; r < rOut; r += 1.6, k++) {
       g.strokeStyle = `rgba(255,255,255,${0.035 + (k % 3) * 0.012})`; g.lineWidth = 0.7;
       g.beginPath(); g.arc(R, R, r, 0, Math.PI * 2); g.stroke();
@@ -90,7 +92,7 @@ export function TurntablePlatter({ duration, pos, isPlaying, spans, labelBackgro
       g.beginPath(); g.arc(R, R, rad(s.start), 0, Math.PI * 2); g.stroke();
     });
     g.strokeStyle = '#000'; g.lineWidth = 6; g.beginPath(); g.arc(R, R, rOut, 0, Math.PI * 2); g.stroke();
-  }, [spans, currentIdx, duration]);
+  }, [spans, currentIdx, duration, vinylColor]);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -155,7 +157,7 @@ export function TurntablePlatter({ duration, pos, isPlaying, spans, labelBackgro
           onPointerDown={onPointerDown} onPointerMove={onPointerMove}
           onPointerUp={e => finish(e, false)} onPointerCancel={e => finish(e, true)}>
           <div className="base" aria-hidden="true" />
-          <div className="rec" ref={recRef} aria-hidden="true">
+          <div className="rec" ref={recRef} data-vinyl-id={setId} data-vinyl-color={vinylColor} aria-hidden="true">
             <canvas ref={canvasRef} width={600} height={600} />
             <div className="label" style={{ background: labelBackground }}><div className="ltxt">{catNo} · 33⅓</div></div>
           </div>

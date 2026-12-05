@@ -256,7 +256,7 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .hero { position: relative; padding: 4px 18px 0; }
 .wl-app .sleevebig { position: relative; width: 100%; aspect-ratio: 1/1; max-height: 300px; max-width: 360px; margin: 0 auto; }
 .wl-app .sleevebig .cover { position: absolute; inset: 0 18% 0 0; transform: none; z-index: 2; box-shadow: 0 20px 30px -16px rgba(0,0,0,.55); }
-.wl-app .sleevebig .vinyl { position: absolute; top: 4%; bottom: 4%; right: 0; aspect-ratio: 1/1; border-radius: 50%; background: repeating-radial-gradient(circle, #202020 0 1.3px, #0b0b0b 1.3px 2.8px); z-index: 1; animation: wlPullout .9s .15s cubic-bezier(.2,.8,.2,1) both; }
+.wl-app .sleevebig .vinyl { position: absolute; top: 4%; bottom: 4%; right: 0; aspect-ratio: 1/1; border-radius: 50%; background-image: conic-gradient(from 25deg, transparent 0deg, rgba(255,255,255,.09) 35deg, transparent 70deg, transparent 200deg, rgba(255,255,255,.06) 225deg, transparent 260deg), repeating-radial-gradient(circle, rgba(255,255,255,.09) 0 1.3px, transparent 1.3px 2.8px); z-index: 1; animation: wlPullout .9s .15s cubic-bezier(.2,.8,.2,1) both; }
 .wl-app .sleevebig .vinyl .lb { position: absolute; inset: 34%; border-radius: 50%; }
 @keyframes wlPullout { from { transform: translateX(-30%); } to { transform: none; } }
 .wl-app .settitle { padding: 16px 18px 0; }
