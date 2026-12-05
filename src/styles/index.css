@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@theme {
+  --color-crystal-cyan: #00E5FF;
+  --color-crystal-pink: #FF007F;
+  --color-crystal-bg: #0a0a0f;
+  --color-crystal-card: #1a1a2e;
+  --color-crystal-surface: #12121f;
+  --color-crystal-border: #2a2a3e;
+}
+
+html, body, #root {
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  background: #0a0a0f;
+  color: #e0e0e0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Form controls stay readable and do not request iPhone focus zoom. */
+input, select, textarea { font-size: 16px; }
+:focus-visible { outline: 2px solid #00E5FF; outline-offset: 3px; }
+/* Update notice: top placement keeps the bottom navigation and mini-player usable.
+   A bottom-anchored notice covered the tab bar and swallowed every tap. */
+.pwa-update-prompt {
+  position: fixed;
+  z-index: 100;
+  left: max(1rem, env(safe-area-inset-left, 0px));
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  padding: 1rem;
+  border: 1px solid #00E5FF;
+  border-radius: 1rem;
+  background: #12121f;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+}
+/* QueueSheet is viewport-fixed: its parent player's padding cannot protect it. */
+.queue-focus-scope > div > div:nth-child(2) {
+  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  padding-left: max(1.25rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1.25rem, env(safe-area-inset-right, 0px));
+}
+.pwa-update-prompt button { min-height: 44px; }
+.pwa-update-prompt button:disabled { opacity: .5; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer utilities {
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .safe-sides {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  /* Fixed descendants do not inherit the ancestor's safe-area padding. */
+  .safe-sheet {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}

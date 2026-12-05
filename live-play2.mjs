@@ -1,0 +1,26 @@
+import { chromium } from 'playwright';
+import fs from 'fs';
+const cred = JSON.parse(fs.readFileSync('/root/.config/beatmonkey/pwa-test-user.json', 'utf8'));
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const page = await ctx.newPage();
+const reqs = [], errs = [];
+page.on('request', r => { if (r.url().includes('/rest/')) reqs.push('REQ ' + r.url().replace(/^.*\/rest\//, '').slice(0, 90)); });
+page.on('response', r => { if (r.url().includes('/rest/')) reqs.push('RES ' + r.status() + ' ' + r.url().replace(/^.*\/rest\//, '').slice(0, 80)); });
+page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.text().slice(0, 140)); });
+page.on('pageerror', e => errs.push('PAGEERROR ' + String(e).slice(0, 140)));
+
+await page.goto('https://music.cyberspeeze.online/app/', { waitUntil: 'domcontentloaded' });
+await page.getByLabel('Gebruikersnaam', { exact: true }).fill(cred.username);
+await page.getByLabel('Wachtwoord', { exact: true }).fill(cred.password);
+await page.getByRole('button', { name: 'Inloggen', exact: true }).click();
+await page.waitForSelector('button:has-text("Instellingen")', { timeout: 25000 });
+await page.getByRole('button', { name: 'Ontdekken', exact: true }).click();
+await page.waitForTimeout(2500);
+const before = reqs.length;
+await page.getByRole('button', { name: 'Speel Top Set' }).first().click();
+await page.waitForTimeout(7000);
+console.log('requests during click:', reqs.slice(before, before + 10));
+console.log('body tail:', (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-220));
+console.log('errors:', errs.slice(0, 6));
+await browser.close();
