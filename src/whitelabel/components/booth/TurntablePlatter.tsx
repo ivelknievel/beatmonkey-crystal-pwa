@@ -35,11 +35,11 @@ export function TurntablePlatter({ duration, pos, isPlaying, spans, labelBackgro
   const playingRef = useRef(isPlaying);
   playingRef.current = isPlaying;
 
-  // Size like the mockup's sizePlatter(): min(h − 30, w − 96, 320), at least 150.
+  // Android bounds the platter by the available square and 360dp; leave room for the outer rim.
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const measure = () => setSize(Math.max(150, Math.min(el.clientHeight - 30, el.clientWidth - 96, 320)));
+    const measure = () => setSize(Math.max(0, Math.min(el.clientHeight - 24, el.clientWidth - 36, 336)));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);

@@ -4,9 +4,9 @@ import { buildShareUrl } from '../../../utils/shareLinks';
 import type { TrackCue } from '../../../types';
 import {
   BOOTH_SKIP_BACK_SEC, BOOTH_SKIP_FWD_SEC, UNDO_VISIBLE_MS, adjacentTrackStart, buildTrackSpans, clampSeek,
-  effectiveDuration, isInMixZone, shouldOfferUndo, spanIndexAt, upNext, type SheetState,
+  effectiveDuration, isInMixZone, shouldOfferUndo, spanIndexAt, type SheetState,
 } from '../../lib/boothLogic';
-import { extractFestivalName, formatDeckTime, isIdTrack, trackLabel } from '../../lib/wlLogic';
+import { extractFestivalName, formatDeckTime, isIdTrack } from '../../lib/wlLogic';
 import { useKnownFestivalNames, useWlSets } from '../../data/library';
 import { useWlUiStore } from '../../state/wlUiStore';
 import { useWlNavigate, useWlPathname } from '../../state/nav';
@@ -17,7 +17,6 @@ import { TurntablePlatter } from './TurntablePlatter';
 import { OverviewWaveform } from './OverviewWaveform';
 import { BoothTracklistSheet } from './BoothTracklistSheet';
 import { readPlayhead, usePlayhead } from './playhead';
-import apeSeal from '../../assets/ape-seal.png';
 import './booth.css';
 
 const IconPrev = () => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>;
@@ -127,7 +126,6 @@ export function BoothPlayer() {
   const prev = adjacentTrackStart(spans, pos, -1);
   const next = adjacentTrackStart(spans, pos, 1);
   const inMix = isInMixZone(spans, pos);
-  const nx = upNext(spans, pos);
   const isId = !!currentTrack && isIdTrack(currentTrack);
   const ctx = `${set.artist} @ ${festival ?? set.title}`;
   const describe = (t: number) => {
@@ -222,20 +220,9 @@ export function BoothPlayer() {
           <IconList /> {tracks.length ? `TRACKLIST · ${tracks.length}` : 'TRACKLIST +'}
         </button>
         <button type="button" className={`sqbtn ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? 'In your record bag' : 'Add to record bag'} onClick={() => void player.toggleLike(set.id)}>
-          <span className="apefav" style={{ backgroundImage: `url(${apeSeal})` }} />
+          <svg viewBox="0 0 24 24" fill={liked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8z" /></svg>
         </button>
       </div>
-      <button type="button" className="peek" onClick={() => setSheet('half')} aria-label="Open tracklist sheet">
-        <div className="grip" aria-hidden="true" />
-        <div className="row1"><span>{span ? `TRACK ${span.n}/${tracks.length}` : tracks.length ? 'BEFORE TRACK 1' : 'NO TRACKLIST'}</span><span>TRACKLIST ↑</span></div>
-        <div className="row2" data-testid="wl-booth-upnext">
-          {!tracks.length ? 'Add a 1001Tracklists link' : nx
-            ? (nx.inMix
-              ? <><b>⤫ TRANSITION NOW</b> → {trackLabel(tracks[nx.span.index])}</>
-              : <>Up next in {formatDeckTime(nx.inSec)} · {trackLabel(tracks[nx.span.index])}</>)
-            : 'Last track of the set'}
-        </div>
-      </button>
       <BoothTracklistSheet state={sheet} onState={setSheet} set={set} tracks={tracks} listState={listState} spans={spans}
         currentIndex={span ? span.index : -1} duration={duration} pos={pos} onPlayFrom={playFrom} />
       {menu && (

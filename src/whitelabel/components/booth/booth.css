@@ -61,7 +61,7 @@
 .wl-app .booth .micro { display: flex; align-items: center; gap: 8px; font: 700 11px var(--f-mono); color: var(--wl-booth-ink2); margin-bottom: 6px; }
 .wl-app .booth .micro .bar { flex: 1; height: 4px; border-radius: 2px; background: #2d2a26; position: relative; overflow: hidden; }
 .wl-app .booth .micro .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--wl-booth-ink); }
-.wl-app .booth .ovw-wrap { position: relative; padding-top: 40px; }
+.wl-app .booth .ovw-wrap { position: relative; }
 .wl-app .booth .ovw { position: relative; height: 64px; border-radius: 8px; background: #060606; cursor: pointer; touch-action: none; }
 .wl-app .booth .ovw:focus-visible { outline: 3px solid var(--wl-yellow); outline-offset: 2px; }
 .wl-app .booth .ovw canvas, .wl-app .booth .mw canvas { width: 100%; height: 100%; display: block; border-radius: 8px; }
@@ -71,7 +71,7 @@
 .wl-app .booth .times { display: flex; justify-content: space-between; font: 700 11.5px var(--f-mono); margin-top: 6px; color: var(--wl-booth-ink2); }
 .wl-app .booth .times b { color: var(--wl-booth-ink); }
 .wl-app .booth .times .mix { color: var(--wl-yellow); }
-.wl-app .booth .undo { position: absolute; left: 50%; top: 0; transform: translate(-50%, 6px); opacity: 0; pointer-events: none; background: var(--wl-yellow); color: #151311; font: 700 12px var(--f-mono); height: 34px; padding: 0 14px; border-radius: 17px; display: flex; align-items: center; gap: 6px; transition: .25s; z-index: 6; white-space: nowrap; }
+.wl-app .booth .undo { position: absolute; left: 50%; top: -38px; transform: translate(-50%, 6px); opacity: 0; pointer-events: none; background: var(--wl-yellow); color: #151311; font: 700 12px var(--f-mono); height: 34px; padding: 0 14px; border-radius: 17px; display: flex; align-items: center; gap: 6px; transition: .25s; z-index: 6; white-space: nowrap; }
 .wl-app .booth .undo.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .wl-app .booth .undo:focus-visible { outline-color: var(--wl-booth-ink); }
 
@@ -84,7 +84,7 @@
 .wl-app .booth .transport .pp svg { width: 34px; height: 34px; }
 
 /* action row: visualiser · TRACKLIST · ape (Android reference) */
-.wl-app .booth .cuebar { display: flex; gap: 8px; padding: 8px 16px 0; align-items: center; }
+.wl-app .booth .cuebar { display: flex; gap: 10px; padding: 8px 16px calc(14px + env(safe-area-inset-bottom, 0px)); align-items: center; }
 .wl-app .booth .sqbtn { width: 54px; height: 54px; border-radius: 12px; background: var(--wl-booth3); border: 1px solid var(--wl-booth-line); display: grid; place-items: center; flex: none; color: var(--wl-booth-ink); }
 .wl-app .booth .sqbtn svg { width: 24px; height: 24px; }
 .wl-app .booth .sqbtn.on { background: color-mix(in srgb, var(--wl-pink) 22%, var(--wl-booth3)); border-color: var(--wl-pink); }
@@ -92,13 +92,6 @@
 .wl-app .booth .sqbtn.on .apefav { filter: none; opacity: 1; }
 .wl-app .booth .listbig { flex: 1; height: 54px; border-radius: 12px; background: var(--wl-booth-ink); color: var(--wl-booth); display: flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--f-stamp); font-size: 16px; letter-spacing: .6px; white-space: nowrap; text-align: center; }
 .wl-app .booth .listbig svg { width: 22px; height: 22px; }
-
-/* peek bar */
-.wl-app .booth .peek { display: block; width: 100%; margin-top: 10px; background: var(--wl-booth2); border-top: 1px solid var(--wl-booth-line); padding: 6px 18px calc(16px + env(safe-area-inset-bottom, 0px)); text-align: left; }
-.wl-app .booth .peek .grip { width: 40px; height: 5px; border-radius: 3px; background: #4a453f; margin: 0 auto 8px; }
-.wl-app .booth .peek .row1 { display: flex; justify-content: space-between; font: 700 10.5px var(--f-mono); color: var(--wl-booth-ink2); letter-spacing: .6px; }
-.wl-app .booth .peek .row2 { font-size: 13px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wl-app .booth .peek .row2 b { color: var(--wl-yellow); }
 
 /* tracklist sheet (3 states; height-based so no row is ever off-screen at half) */
 .wl-app .booth .tsheet { position: absolute; left: 0; right: 0; bottom: 0; height: 92%; background: var(--wl-paper); color: var(--wl-ink); border-radius: 20px 20px 0 0; z-index: 20;
@@ -121,5 +114,4 @@
 @media (max-height: 700px) {
   .wl-app .booth .nowtrk { min-height: 64px; }
   .wl-app .booth .transport { padding-top: 6px; }
-  .wl-app .booth .peek { margin-top: 6px; }
 }
