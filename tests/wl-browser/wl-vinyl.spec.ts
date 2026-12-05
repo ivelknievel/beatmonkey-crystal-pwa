@@ -26,7 +26,7 @@ test('set identity controls sleeve and player through playback and track changes
   await expect(rec).toHaveAttribute('data-vinyl-id','fx-album-03');
   await expect(rec).toHaveAttribute('data-vinyl-color','#b88a27');
   // Verify a real canvas pixel (not merely the data attribute) once the drawing effect ran.
-  await expect.poll(() => rec.locator('canvas').evaluate((c: HTMLCanvasElement) => [...c.getContext('2d')!.getImageData(300,25,1,1).data].slice(0,3).every((v,i) => v >= [184,138,39][i] && v <= [205,160,65][i]))).toBe(true);
+  await expect.poll(() => rec.locator('canvas').evaluate((c: HTMLCanvasElement) => [...c.getContext('2d')!.getImageData(300,25,1,1).data].slice(0,3).every((v,i) => v >= [184,138,39][i] && v <= [225,185,115][i]))).toBe(true);
   await page.getByTestId('wl-booth').screenshot({path:info.outputPath('gold-player.png'), animations:'disabled'});
   await page.getByTestId('wl-booth').getByRole('button',{name:'Close player'}).click();
   await page.goto('/wl-dev/dig/set/fx-album-01');

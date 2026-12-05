@@ -74,8 +74,8 @@ export function TurntablePlatter({ duration, pos, isPlaying, spans, labelBackgro
     const rad = (t: number) => grooveRadius(t, duration, rOut, rIn);
     g.clearRect(0, 0, W, W);
     g.fillStyle = vinylColor; g.beginPath(); g.arc(R, R, R, 0, Math.PI * 2); g.fill();
-    for (let r = rIn, k = 0; r < rOut; r += 1.6, k++) {
-      g.strokeStyle = `rgba(255,255,255,${0.055 + (k % 3) * 0.018})`; g.lineWidth = 1;
+    for (let r = rIn, k = 0; r < rOut; r += 4.5, k++) {
+      g.strokeStyle = `rgba(255,255,255,${0.12 + (k % 3) * 0.025})`; g.lineWidth = 1.2;
       g.beginPath(); g.arc(R, R, r, 0, Math.PI * 2); g.stroke();
     }
     const cur = spans[currentIdx];
