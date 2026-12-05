@@ -12,18 +12,18 @@ test('UTF-8 FNV-1a vectors and palette agree with Android', () => {
 });
 
 
-test(out-of-order async playback keeps selected identity and its color, async () => {
-  const { environment, info, album, deferred } = await import(./player-helpers.mjs);
+test('out-of-order async playback keeps selected identity and its color', async () => {
+  const { environment, info, album, deferred } = await import('./player-helpers.mjs');
   const a = deferred(), b = deferred();
-  const { store, engine } = await environment({getAlbum: id => id === a ? a.promise : b.promise});
-  const pa = store.getState().loadSet(info(a));
-  assert.equal(vinylColor(store.getState().currentSet.id), #711b2b);
-  const pb = store.getState().loadSet(info(b));
-  assert.equal(vinylColor(store.getState().currentSet.id), #b88a27);
-  b.resolve(album(b)); await pb;
-  assert.equal(vinylColor(store.getState().currentSet.id), #b88a27);
-  a.resolve(album(a)); await pa;
-  assert.equal(store.getState().currentSet.id, b);
-  assert.equal(engine.getCurrentAlbumId(), b);
-  assert.equal(vinylColor(store.getState().currentSet.id), #b88a27);
+  const { store, engine } = await environment({getAlbum: id => id === 'a' ? a.promise : b.promise});
+  const pa = store.getState().loadSet(info('a'));
+  assert.equal(vinylColor(store.getState().currentSet.id), '#711b2b');
+  const pb = store.getState().loadSet(info('b'));
+  assert.equal(vinylColor(store.getState().currentSet.id), '#b88a27');
+  b.resolve(album('b')); await pb;
+  assert.equal(vinylColor(store.getState().currentSet.id), '#b88a27');
+  a.resolve(album('a')); await pa;
+  assert.equal(store.getState().currentSet.id, 'b');
+  assert.equal(engine.getCurrentAlbumId(), 'b');
+  assert.equal(vinylColor(store.getState().currentSet.id), '#b88a27');
 });
