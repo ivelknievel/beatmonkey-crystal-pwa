@@ -156,3 +156,14 @@ export PATH=$HOME/.nvm/versions/node/v22.23.2/bin:$PATH
 npm run typecheck && npm run test:unit
 npm run build:wl && npx playwright test --config playwright.wl.config.ts   # screenshots → docs/wl-booth/screens/ en docs/wl-slice/screens/
 ```
+
+---
+
+## Fase 3 — fixture-preview, undo en WebKit (2026-12-05)
+
+- Afzonderlijke interactieve, grafische Chromium-preview met synthetische fixtures: `WL_PREVIEW.md`, `playwright.wl-preview.config.ts`, `tests/wl-preview/preview.spec.ts`. Geen publieke URL; poort 4185 alleen loopback. Alleen de door Playwright gestarte browser gebruikt de fixtures, service-workerblokkering, tijdelijke context, niet-resolveerbare proxy en DNS-beperking. Nooit echte inloggegevens invoeren en de static-serverpoort niet openstellen/doorsturen. Automatische headless-display-smoke verifieerde fixture-login/navigatie, leak-guards en fout bij een ongerouteerde TEST-NET-aanvraag via die proxy; dit is geen OS-sandbox of totaalbewijs tegen vijandige content.
+- Undo-pil heeft een eigen gereserveerde rij boven de waveform. Nieuwe geometrie-regressietest faalde op de ongewijzigde basis (y=477,45 versus onderkant microbar 514,45) en slaagde na de fix; de undo-actie is daarna aangeklikt. Screenshots: `docs/wl-booth/screens/wl-chromium-{mobile,desktop}-undo-layout.png`. Mobile screenshot bekeken. Studio-tekst die nog zei dat de Crystal-player werd hergebruikt is gecorrigeerd.
+- `npm run build:wl` en `npm run typecheck`: groen na laatste bronwijziging. `npm run test:unit`: 223/223; volledige Chromium WL-suite: 26/26, beide vóór de laatste uitsluitend tekstuele Studio-correctie. Daarna gerichte Chromium undo-tests 2/2 en interactieve preview-smoke 1/1 opnieuw groen.
+- WebKit op een afzonderlijke Linux-host (kopie van exact de WL-build, fixtures, géén media): 1/1 login, catalogus, set/tracklist en Studio-thema, inclusief gecorrigeerde Studio-tekst. Screenshot `docs/wl-booth/screens/wl-webkit-studio-fixture.png` bekeken. Dit is geen Safari/iPhone, geen WebKit-audio of echte backend. Beelink-WebKit heeft ontbrekende systeembibliotheken; niets systeemwijd geïnstalleerd.
+- Werkelijke integratie blijft geblokkeerd: gedeelde Subsonic-client wijst standaard naar de live host en star/unstar/savePlayQueue muteren data; auth gebruikt same-origin `/api/auth/*`. `/wl-dev/` alleen is geen originisolatie. Voor echte data is een apart geauthenticeerd origin en getest fail-closed read-only/synthetisch backend-pad nodig; geen wijziging aan Caddy, live PWA, backend, diensten of productieauth. Geen installabele PWA of fysieke devicecheck geclaimd.
+- Bij `playwright install webkit` verwijderde Playwright onverwacht de gedeelde cache `chromium-1140` en `ffmpeg-1010` automatisch. Beide versies zijn direct opnieuw gedownload met `PLAYWRIGHT_SKIP_BROWSER_GC=1`; mappen bestaan weer, byte-identiteit met de verwijderde inhoud is niet bewezen. WebKit zelf werd aan de Beelink-browsercache toegevoegd. Geen Android-emulator of -build aangeraakt.

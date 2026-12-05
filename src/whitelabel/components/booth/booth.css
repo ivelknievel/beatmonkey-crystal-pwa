@@ -61,7 +61,7 @@
 .wl-app .booth .micro { display: flex; align-items: center; gap: 8px; font: 700 11px var(--f-mono); color: var(--wl-booth-ink2); margin-bottom: 6px; }
 .wl-app .booth .micro .bar { flex: 1; height: 4px; border-radius: 2px; background: #2d2a26; position: relative; overflow: hidden; }
 .wl-app .booth .micro .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--wl-booth-ink); }
-.wl-app .booth .ovw-wrap { position: relative; }
+.wl-app .booth .ovw-wrap { position: relative; padding-top: 40px; }
 .wl-app .booth .ovw { position: relative; height: 64px; border-radius: 8px; background: #060606; cursor: pointer; touch-action: none; }
 .wl-app .booth .ovw:focus-visible { outline: 3px solid var(--wl-yellow); outline-offset: 2px; }
 .wl-app .booth .ovw canvas, .wl-app .booth .mw canvas { width: 100%; height: 100%; display: block; border-radius: 8px; }
@@ -71,7 +71,7 @@
 .wl-app .booth .times { display: flex; justify-content: space-between; font: 700 11.5px var(--f-mono); margin-top: 6px; color: var(--wl-booth-ink2); }
 .wl-app .booth .times b { color: var(--wl-booth-ink); }
 .wl-app .booth .times .mix { color: var(--wl-yellow); }
-.wl-app .booth .undo { position: absolute; left: 50%; top: -44px; transform: translate(-50%, 10px); opacity: 0; pointer-events: none; background: var(--wl-yellow); color: #151311; font: 700 12px var(--f-mono); height: 34px; padding: 0 14px; border-radius: 17px; display: flex; align-items: center; gap: 6px; transition: .25s; z-index: 6; white-space: nowrap; }
+.wl-app .booth .undo { position: absolute; left: 50%; top: 0; transform: translate(-50%, 6px); opacity: 0; pointer-events: none; background: var(--wl-yellow); color: #151311; font: 700 12px var(--f-mono); height: 34px; padding: 0 14px; border-radius: 17px; display: flex; align-items: center; gap: 6px; transition: .25s; z-index: 6; white-space: nowrap; }
 .wl-app .booth .undo.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .wl-app .booth .undo:focus-visible { outline-color: var(--wl-booth-ink); }
 

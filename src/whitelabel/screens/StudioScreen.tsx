@@ -63,7 +63,7 @@ export function StudioScreen() {
           <dt>Scope</dt><dd><code>{import.meta.env.BASE_URL}</code> (separate from <code>/app/</code>)</dd>
           <dt>Service worker</dt><dd data-testid="wl-sw-status">{sw}</dd>
           <dt>Manifest</dt><dd>none (not installable by design)</dd>
-          <dt>Full player</dt><dd>existing Crystal player, reused · WL booth = later phase</dd>
+          <dt>Full player</dt><dd>White Label booth · shared player engine</dd>
           <dt>Build</dt><dd>{import.meta.env.MODE}</dd>
         </dl>
       </div>
