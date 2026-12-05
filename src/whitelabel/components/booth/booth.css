@@ -43,7 +43,7 @@
 .wl-app .booth .platter .label .ltxt { position: absolute; left: 0; right: 0; bottom: 12%; text-align: center; font: 700 7px var(--f-mono); letter-spacing: 1px; color: #fff; text-shadow: 0 1px 2px #000; }
 .wl-app .booth .platter .spindle { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: radial-gradient(#ddd, #777); z-index: 3; pointer-events: none; }
 .wl-app .booth .platter .strobe { position: absolute; inset: -12px; border-radius: 50%; pointer-events: none;
-  background: conic-gradient(from 200deg, transparent 0 30deg, rgba(255,255,255,.07) 45deg, transparent 60deg 190deg, rgba(255,255,255,.05) 205deg, transparent 220deg); }
+  background: conic-gradient(from 200deg, transparent 0 30deg, rgba(255,255,255,.15) 45deg, transparent 60deg 190deg, rgba(255,255,255,.10) 205deg, transparent 220deg); }
 .wl-app .booth .tonearm { position: absolute; right: -30px; top: -22px; width: 60px; height: 230px; transform-origin: 30px 22px; z-index: 5; pointer-events: none; transition: transform .5s; }
 .wl-app .booth .tonearm .pivot { position: absolute; left: 12px; top: 4px; width: 36px; height: 36px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #8a847b, #3a3631); box-shadow: 0 4px 8px rgba(0,0,0,.6); }
 .wl-app .booth .tonearm .arm { position: absolute; left: 27px; top: 20px; width: 6px; height: 180px; border-radius: 3px; background: linear-gradient(90deg, #c9c3b8, #8a847b); }
