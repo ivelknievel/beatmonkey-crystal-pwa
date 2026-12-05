@@ -42,6 +42,7 @@ html, body, #root { background: #1b1917; color: #151311; }
   -webkit-tap-highlight-color: transparent;
 }
 .wl-app *, .wl-app *::before, .wl-app *::after { box-sizing: border-box; }
+.wl-app .wl-under { display: contents; } /* inert wrapper while the booth is open; keeps .wl-app as containing block */
 .wl-app button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
 .wl-app button:disabled { cursor: default; opacity: .45; }
 .wl-app :focus-visible { outline: 3px solid var(--wl-blue); outline-offset: 2px; border-radius: 6px; }

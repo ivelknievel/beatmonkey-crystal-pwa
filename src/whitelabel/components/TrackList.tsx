@@ -15,6 +15,11 @@ interface TrackListProps {
   /** Index of the playing track when this set is on the deck, else -1. */
   currentIndex: number;
   onPlayFrom: (track: TrackCue) => void;
+  /** Original 1-based track numbers when `tracks` is a filtered subset (booth "IDs" chip). */
+  numbers?: number[];
+  /** Accessible list name; defaults to "Tracklist, N tracks". */
+  label?: string;
+  showHint?: boolean;
 }
 
 /** Direction decided for WL (vooronderzoek §5): swipe LEFT = share, swipe RIGHT = Spotify search. */
@@ -99,16 +104,16 @@ function TrackRow({ set, track, n, isCurrent, onPlayFrom, onMenu }: {
   );
 }
 
-export function TrackList({ set, tracks, currentIndex, onPlayFrom }: TrackListProps) {
+export function TrackList({ set, tracks, currentIndex, onPlayFrom, numbers, label, showHint = true }: TrackListProps) {
   const toast = useWlUiStore(s => s.showToast);
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const menuTrack = menuFor !== null ? tracks[menuFor] : null;
   return (
     <>
-      <p className="kicker swipe-hint">← swipe to share · swipe right for Spotify → · or use ⋯</p>
-      <ol className="tl" aria-label={`Tracklist, ${tracks.length} tracks`}>
+      {showHint && <p className="kicker swipe-hint">← swipe to share · swipe right for Spotify → · or use ⋯</p>}
+      <ol className="tl" aria-label={label ?? `Tracklist, ${tracks.length} tracks`}>
         {tracks.map((t, i) => (
-          <TrackRow key={`${i}-${t.timeSec}`} set={set} track={t} n={i + 1} isCurrent={i === currentIndex}
+          <TrackRow key={`${numbers?.[i] ?? i}-${t.timeSec}`} set={set} track={t} n={numbers?.[i] ?? i + 1} isCurrent={i === currentIndex}
             onPlayFrom={() => onPlayFrom(t)} onMenu={() => setMenuFor(i)} />
         ))}
       </ol>

@@ -1,4 +1,4 @@
-# WL_PROGRESS — White Label PWA, eerste verticale ontwikkelschijf
+# WL_PROGRESS — White Label PWA (fase 1: verticale schijf · fase 2: WL Booth)
 
 Werkmap: `/mnt/data/beatmonkey-wl-pwa-dev` (lokale git, baseline `baa1248`). Geen push, geen deploy.
 
@@ -53,7 +53,7 @@ In elke WL-browsertest wordt afgedwongen: 0 productie-responses zonder fixture-t
   tik opent de bestaande (Crystal) full player.
 
 ### Open / bewust niet gedaan
-- WL-booth (draaitafel, waveform, undo-pil, tracklist-sheet) — de bestaande Crystal-player wordt hergebruikt.
+- ~~WL-booth — de bestaande Crystal-player wordt hergebruikt.~~ → gebouwd in fase 2 (zie onder).
 - Catalogus-paging >20, `search3`, Unplayed/Offline-filters; `/api/spotlight`; hot cues (pins-contract); offline audio; notificaties; splash.
 - Festival-detectie is een titel-heuristiek; DJ-pagina's ontbreken (DJ-tik = zoeken in catalogus).
 - Swipe-richting volgt voorstel vooronderzoek §5 (links = delen, rechts = Spotify) — productbesluit nog open.
@@ -66,3 +66,93 @@ npm run build:wl && npm run test:wl      # tests + screenshots → docs/wl-slice
 npm run dev:wl                           # http://127.0.0.1:5180/wl-dev/  (praat met echte backend na login!)
 ```
 Let op: `dev:wl` zonder Playwright-fixtures gebruikt de echte backend-URL uit de bestaande services. Niet gebruikt in deze sessie.
+
+---
+
+## Fase 2 — WL Booth (volledige speler), 2026-12-05
+
+### Log
+- 11:25 — Gelezen: `WL_PROGRESS.md`, HANDOFF §4.4/§5.2/§5.3/§6, mockup `renderPlayer()/drawRecord()/drawWave()/bindPlatter()/bindOverview()/setTSheet()` + CSS,
+  Android `BoothPlayerScreen.kt`, `TurntablePlatter.kt`, `OverviewWaveform.kt`, `strings.xml` (wl_booth_*), bestaande store/engine/WL-code/tests.
+- 11:25 — Resources: geen Gradle-/Kotlin-daemon actief, Android-emulator (qemu) draait → niet aangeraakt; ~10 GiB beschikbaar. Vóór elke build/testrun opnieuw gecontroleerd (steeds geen Gradle, 10 GiB vrij).
+- 11:30 — Code geschreven; `npm run typecheck` groen; `tests/unit/wl-booth-logic.test.mjs` 8/8.
+  Let op: systeem-`node` is v18.19.1 (mist `stripTypeScriptTypes`); alle runs met nvm Node **v22.23.2** (`PATH=$HOME/.nvm/versions/node/v22.23.2/bin:$PATH`).
+- 11:36 — Eerste WL-browserrun 22/24: klik op waveform tijdens de 0,42 s inschuif-animatie (test wacht nu op `getAnimations().finished`).
+- 11:39 — Screenshot-inspectie vond een echte bug: met het ⋯-menu open klapte de draaitafel in (`.booth > * {position:relative}` overschreef de absolute
+  `.scrim/.sheet` van ActionSheet). Gefixt met `:where(:not(.scrim, .sheet))`; test bevat nu een layout-guard (sheet dokt onderaan, platter > 140 px).
+- 11:45 — Eindronde groen (zie Status fase 2).
+
+### Architectuur / besluiten
+- **Eigen booth, zelfde speler**: `src/whitelabel/components/booth/BoothPlayer.tsx` vervangt in de WL-build de hergebruikte `FullscreenPlayerOverlay`
+  (productiecomponent zelf ongewijzigd). Opent via `playerStore.isFullscreen` (MiniDeck-tik), alle acties via de bestaande store/`AudioEngine`
+  (`togglePlay`, `play`, `seek`, `toggleLike`) → positie-opslag, restore en sessie/uitloggen gedragen zich als voorheen.
+- **Playhead**: `booth/playhead.ts` leest het echte `<audio>`-element van de engine als dat bij de verwachte selectie hoort, anders `store.currentTime`
+  (herstelde-maar-niet-geladen toestand, lopende seek). ~4 Hz re-render; platterrotatie via eigen rAF.
+- **Pure logica** in `lib/boothLogic.ts` (zonder imports, unit-getest): track-spans, in-set vorige/volgende (Android-regel: >5 s in track = herstart),
+  mix-zone (vast 45 s, max 45 % vorige track), up-next, toonarm 7°+22°·voortgang, jog 1 omwenteling = 30,5 s, undo vanaf ≥ 2 s sprong, fine-scrub
+  3 min / 28 px, gesynthetiseerde 3-band-envelope (port van Android `synthesizeThreeBandWaveform`).
+- **Layout**: volgorde/visuals uit de mockup (top-bar, now-track, platter, micro-bar, overview + undo-pil, transport, peek-bar, tracklist-sheet);
+  actierij volgt de Android-referentie (Visualiser · **TRACKLIST · N** · aap) i.p.v. de mockup-HOT CUE. Peek-bar uit de mockup behouden (Android heeft hem niet).
+- **Tracklist-sheet**: 3 toestanden closed/half/full met hoogte 56 %/92 % (Android) i.p.v. translate (mockup) zodat bij "half" geen rijen onbereikbaar zijn.
+  Rijen = bestaande WL `TrackList` (swipe/⋯-menu identiek aan set-pagina; nieuwe optionele props `numbers/label/showHint`).
+- **Tracklist-status**: `useDeckTracklist` (WlShell) publiceert `loading/ready/empty` in `wlUiStore.deckTracklist` → booth onderscheidt "zoeken" van "geen tracklist" zonder extra request.
+- **Toegankelijkheid**: booth = `role=dialog aria-modal`, focus naar "Close player", app eronder `inert`, Esc sluit eerst de sheet, dan de booth;
+  focus keert terug naar de MiniDeck. Waveform = `role=slider` (pijltjes ±10 s, PgUp/PgDn ±60 s, Home/End). Platter heeft geen toetsenbordbediening; transport dekt dezelfde acties.
+
+### Functioneel (echte code op bestaande store/engine)
+- Openen/sluiten (chevron, Esc, tik op context → set-pagina), afspelen blijft doorlopen bij sluiten.
+- Transport: vorige/volgende track **binnen de set** (volgende uit bij laatste track; zonder tracklist vorige → 0:00, volgende uit), −15, play/pause, +30.
+- Undo-pil 8 s na elke sprong ≥ 2 s ("Back to m:ss").
+- Platter: groeven, ring per trackstart (ID-ringen crème), huidige track-band 16 % pink, label (artwork of white-label papier) met catalogusnr · 33⅓,
+  statische glans, toonarm die meeloopt, jog met readout "JOG ±m:ss / tijd · Tn", dubbeltik links −15 / rechts +30 met flash, tik op label = play/pause.
+- Overview-waveform: synthetische 3 banden, gespeeld/ongespeeld, ID-arcering, mix-zones, trackgrenzen, playhead, ghost-lijn + tooltip, fine scrub ("FINE · …"), label `SYNTH`.
+- Now-track: "NOW · TRACK n/N" + titel/artiest; ID → "ID – ID" (marker) + "What is this? Listen along"; geen tracklist → "NO TRACKLIST" + "+ Add tracklist".
+- Peek-bar: "TRACK n/N · TRACKLIST ↑", "Up next in m:ss · …" / "⤫ TRANSITION NOW → …" / "Last track of the set".
+- Sheet: mini-waveform, chips All / IDs / My cues, live huidige rij, tik = afspelen vanaf, "↓ Sync to now" bij wegscrollen, sluiten/uitklappen.
+- ⋯-menu: Open set sleeve, Share from <positie>, Share from the start (bestaand share-linkformaat), Artist biography (uitgeschakeld, PLACEHOLDER).
+- Aap-knop = bestaande `toggleLike` (Subsonic star).
+
+### Expliciete placeholders in de booth (geen client-contract in de PWA)
+Cast/Sonos (toast), visualiser projectM (toast), identify "What is this?" (toast), hot cues/"My cues" (note; pins-API niet aangeroepen),
+Add tracklist (note), artist biography (uitgeschakeld menu-item). Alle met zichtbaar `PLACEHOLDER`.
+
+### Status fase 2 (exacte evidence, 2026-12-05 ~11:46 UTC, Node v22.23.2)
+| Check | Resultaat |
+|---|---|
+| `npm run typecheck` | exit 0 |
+| `npm run test:unit` | **223/223** (215 bestaand + 8 nieuw `wl-booth-logic`), incl. isolatietest "productiebestanden ongewijzigd t.o.v. baseline" |
+| `npm run build:wl` | groen; `dist-wl/` bevat alleen `index.html` + `assets/` (geen `service-worker.js`/`manifest.json`) |
+| `npx playwright test --config playwright.wl.config.ts` | **24/24**, 0 flaky, 74,8 s (`test-results/wl-browser-results.json`): 12 booth + 6 bestaande slice-tests × `wl-chromium-mobile` (390×844) en `wl-chromium-desktop` (1440×900) |
+| `oxlint` booth-code + tests | exit 0, 0 waarschuwingen; hele `src/whitelabel`: 12 waarschuwingen (alle bestaand, was 14) |
+
+Booth-browsertests (`tests/wl-browser/wl-booth.spec.ts`), elk met de fixture-only bewaking uit `tests/wl-browser/fixtures.ts`
+(0 productie-responses zonder `x-fixture`, 0 externe requests, 0 `/app/`-requests, 0 page errors, 0 console errors behalve expliciet toegestane, geen SW):
+1. openen vanuit MiniDeck, focus/inert, pause/play op het echte `<audio>`, volgende/vorige binnen de set, undo, +30/−15, laatste track, sluiten houdt afspelen, Esc;
+2. waveform-tik (→ 5:00), fine scrub met tooltip "FINE · 2:0x · T2 ID – ID" (→ ≈2:03), toetsenbord-slider, jog ½ omwenteling (≈ +15 s), toonarmhoek, dubbeltik ±, label-tik play/pause;
+3. sheet half/full, rij-selectie (track 20 → 7:55), Sync to now, IDs-chip (4 van 24), My cues-placeholder, Esc-volgorde, peek-bar;
+4. herstelde playqueue (synthetisch 200 s): booth gepauzeerd op 3:20, track 3/5, toonarm ≈14,3°, play hervat ≥ 199,5 s; uitloggen → geen booth/deck, audio gepauzeerd (thema Midnight Crate);
+5. set zonder tracklist/zonder artwork: lege toestanden, seek + vorige (→ 0:00) werken, placeholders (Cast, visualiser, bio), aap-knop, share-URL, menu-layout-guard;
+6. tracklist-endpoints 500 → zelfde expliciete "NO TRACKLIST"-toestand (alleen die 500-consolemeldingen toegestaan).
+
+Screenshots (bekeken): `docs/wl-booth/screens/wl-chromium-{mobile,desktop}-`
+`10-booth-playing`, `11-booth-fine-scrub`, `12-booth-jog`, `13-booth-sheet-half`, `14-booth-sheet-full`, `15-booth-restored-midnight`,
+`16-booth-no-tracklist`, `17-booth-sheet-empty`, `18-booth-menu` (.png). Fase-1-screenshots in `docs/wl-slice/screens/` opnieuw gegenereerd;
+`*-09-reused-crystal-player.png` daar is historisch (fase 1) en wordt niet meer gemaakt.
+
+### Beperkingen / niet bewezen
+- Alles getest tegen **synthetische fixtures** (stille 600 s WAV, verzonnen sets/tracklists) in **Chromium**. Dit bewijst niets over de echte backend,
+  echte data/tracklists, echte audio-streams, Safari/WebKit of een echte iPhone (mobiele viewport = alleen layout in Chromium). WebKit niet gedraaid.
+- Waveform is een **synthese uit de tracklist**, geen audio-analyse (HANDOFF §6 gap 1). Mix-zones zijn een vaste schatting (45 s).
+- Hot cues (incl. cue-stippen op plaat/waveform, cue-snack, −12 s pre-roll), identify, cast, visualiser, bio en tracklist toevoegen: niet gebouwd, alleen placeholder.
+- Tracks zonder geldige timestamp worden niet bereikbaar via vorige/volgende (wel getoond, met melding); geen ingevulde posities verzonnen.
+- Jog/dubbeltik/fine-scrub getest met muis-pointer-events in Chromium; echte touch-gestures en haptiek (`navigator.vibrate`) niet op een toestel geverifieerd.
+- Productie-`npm run build` en `tests/browser/local-app.spec.ts` zijn in fase 2 niet opnieuw gedraaid; er is geen productiebestand gewijzigd
+  (afgedwongen door de unit-isolatietest tegen baseline `baa1248`).
+- Catalogusnummer valt terug op `WL-····` voor sets buiten de geladen bibliotheek (bv. via directe URL).
+
+### Draaien (fase 2)
+```
+export PATH=$HOME/.nvm/versions/node/v22.23.2/bin:$PATH
+npm run typecheck && npm run test:unit
+npm run build:wl && npx playwright test --config playwright.wl.config.ts   # screenshots → docs/wl-booth/screens/ en docs/wl-slice/screens/
+```

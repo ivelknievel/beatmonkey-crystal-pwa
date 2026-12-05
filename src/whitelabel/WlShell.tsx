@@ -4,13 +4,13 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { usePlayerStore } from '../stores/playerStore';
 import { decodeJwt, isTokenValid } from '../services/authService';
 import { getTracklist } from '../services/discoveryApi';
-import { FullscreenPlayerOverlay } from '../components/Player/FullscreenPlayerOverlay';
 import { WL_THEMES, paletteToCssVars } from './theme/themes';
 import { useWlUiStore } from './state/wlUiStore';
 import { stripBase } from './state/nav';
 import { useWlLibraryLoader } from './data/library';
 import { TabBar } from './components/TabBar';
 import { MiniDeck } from './components/MiniDeck';
+import { BoothPlayer } from './components/booth/BoothPlayer';
 import { WlLogin } from './screens/WlLogin';
 
 /** Same session lifecycle as the production RootLayout (focus/visibility re-check, token expiry). */
@@ -40,18 +40,29 @@ function useSessionLifecycle() {
   }, [token, logout]);
 }
 
-/** Load the tracklist of whatever is on the deck so the MiniDeck can show the current track. */
+/**
+ * Load the tracklist of whatever is on the deck so the MiniDeck and the booth can show the
+ * current track. The lookup status is published so the booth can tell "still looking" from
+ * "this set genuinely has no tracklist" without a second request.
+ */
 function useDeckTracklist() {
   const currentSetId = usePlayerStore(s => s.currentSetId);
-  const hasTracklist = usePlayerStore(s => !!s.currentSet?.tracklist);
+  const hasTracklist = usePlayerStore(s => !!s.currentSet?.tracklist?.length);
+  const setDeckTracklist = useWlUiStore(s => s.setDeckTracklist);
   useEffect(() => {
-    if (!currentSetId || hasTracklist) return;
+    if (!currentSetId) { setDeckTracklist(null, 'idle'); return; }
+    if (hasTracklist) { setDeckTracklist(currentSetId, 'ready'); return; }
     let alive = true;
+    setDeckTracklist(currentSetId, 'loading');
     getTracklist(currentSetId)
-      .then(list => { if (alive && list.length) usePlayerStore.getState().setTracklistForSet(currentSetId, list); })
-      .catch(() => {});
+      .then(list => {
+        if (!alive) return;
+        if (list.length) usePlayerStore.getState().setTracklistForSet(currentSetId, list);
+        setDeckTracklist(currentSetId, list.length ? 'ready' : 'empty');
+      })
+      .catch(() => { if (alive) setDeckTracklist(currentSetId, 'empty'); });
     return () => { alive = false; };
-  }, [currentSetId, hasTracklist]);
+  }, [currentSetId, hasTracklist, setDeckTracklist]);
 }
 
 function DevSidePanel() {
@@ -60,9 +71,9 @@ function DevSidePanel() {
       <h1>BEATMONKEY<br />WHITE LABEL</h1>
       <p className="tag">DEV SLICE · {import.meta.env.BASE_URL}</p>
       <h2>Real in this slice</h2>
-      <p>Shell, 4 tabs with remembered stacks, Dig crate on the existing recent-sets feed, festivals & DJs, catalogue filter/sort, record-bag sets (Subsonic stars), set page + tracklist with swipe & menu, mini deck on the existing player store.</p>
+      <p>Shell, 4 tabs with remembered stacks, Dig crate on the existing recent-sets feed, festivals & DJs, catalogue filter/sort, record-bag sets (Subsonic stars), set page + tracklist with swipe & menu, mini deck and WL booth (platter jog, synthesised overview waveform, in-set prev/next, undo, tracklist sheet) on the existing player store.</p>
       <h2>Placeholder / not wired</h2>
-      <p>Spotlight feed, hot cues, offline, catalogue paging, notifications, WL booth player (the existing player is reused).</p>
+      <p>Spotlight feed, hot cues, offline, catalogue paging, notifications; in the booth: cast, visualiser, identify, artist bio, add tracklist.</p>
       <h2>Isolation</h2>
       <p>No service worker, no manifest, own scope. Never touches <code>/app/</code> caches.</p>
     </aside>
@@ -75,6 +86,7 @@ export function WlShell() {
   const isLoading = useAuthStore(s => s.isLoading);
   const isFullscreen = usePlayerStore(s => s.isFullscreen);
   const hasDeck = usePlayerStore(s => !!s.currentSet);
+  const boothOpen = isFullscreen && hasDeck;
   const theme = useWlUiStore(s => s.theme);
   const rememberPath = useWlUiStore(s => s.rememberPath);
   const toast = useWlUiStore(s => s.toast);
@@ -92,12 +104,16 @@ export function WlShell() {
   else if (!isAuthenticated) body = <WlLogin />;
   else body = (
     <>
+      {/* While the booth is open everything underneath is inert (no focus/AT access). */}
+      <div className="wl-under" inert={boothOpen}>
       <main ref={mainRef} className={`views ${hasDeck ? 'with-deck' : ''}`} id="wl-main">
         <Outlet />
       </main>
       <div className="grain" aria-hidden="true" />
       <MiniDeck />
       <TabBar onReselect={() => mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' })} />
+      </div>
+      {boothOpen && <BoothPlayer />}
       <div className={`toast ${toast ? 'on' : ''}`} role="status" aria-live="polite">{toast?.message}</div>
     </>
   );
@@ -108,9 +124,6 @@ export function WlShell() {
       <div className="wl-app" data-theme={theme} style={vars as React.CSSProperties}>
         {body}
       </div>
-      {/* Reused production player, rendered OUTSIDE .wl-app so the WL reset rules
-          cannot override its Tailwind styling. Phase 4 replaces it with the WL booth. */}
-      {isAuthenticated && isFullscreen && <FullscreenPlayerOverlay />}
     </div>
   );
 }

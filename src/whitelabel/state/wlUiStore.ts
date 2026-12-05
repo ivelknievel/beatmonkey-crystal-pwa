@@ -26,6 +26,9 @@ export function tabForPath(pathname: string): WlTab {
 
 export interface WlToast { id: number; message: string }
 
+/** Tracklist lookup status for whatever is on the deck (booth: loading vs. genuinely empty). */
+export type DeckTracklistState = 'idle' | 'loading' | 'ready' | 'empty';
+
 interface WlUiState {
   theme: WlThemeId;
   setTheme: (theme: WlThemeId) => void;
@@ -38,6 +41,8 @@ interface WlUiState {
   setCrateIndex: (index: number) => void;
   catalogueQuery: string;
   setCatalogueQuery: (q: string) => void;
+  deckTracklist: { setId: string | null; state: DeckTracklistState };
+  setDeckTracklist: (setId: string | null, state: DeckTracklistState) => void;
   toast: WlToast | null;
   showToast: (message: string) => void;
   clearToast: () => void;
@@ -63,6 +68,8 @@ export const useWlUiStore = create<WlUiState>((set) => ({
   setCrateIndex: (index) => set(state => ({ crate: { ...state.crate, index } })),
   catalogueQuery: '',
   setCatalogueQuery: (catalogueQuery) => set({ catalogueQuery }),
+  deckTracklist: { setId: null, state: 'idle' },
+  setDeckTracklist: (setId, state) => set({ deckTracklist: { setId, state } }),
   toast: null,
   showToast: (message) => {
     clearTimeout(toastTimer);
