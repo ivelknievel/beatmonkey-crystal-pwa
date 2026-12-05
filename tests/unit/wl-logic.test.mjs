@@ -140,7 +140,9 @@ test('isolation: WL build has its own scope, no service worker, no manifest, no 
 
 test('isolation: production PWA files are unchanged versus the baseline commit', () => {
   const protectedPaths = ['public', 'scripts', 'index.html', 'vite.config.ts', 'playwright.config.ts', 'src/main.tsx', 'src/routeTree.gen.ts',
-    'src/routes', 'src/pages', 'src/components', 'src/stores', 'src/services', 'src/engine', 'src/utils', 'src/styles', 'src/types', 'backend'];
+    'src/routes', 'src/pages', 'src/components', 'src/stores', 'src/services', 'src/engine', 'src/utils', 'src/styles', 'src/types', 'backend',
+    // Loopback-only synthetic demo server (added in f7294a4); not part of the production PWA.
+    ':(exclude)scripts/wl-demo-server.mjs'];
   let base;
   try { base = execFileSync('git', ['rev-list', '--max-parents=0', 'HEAD'], { encoding: 'utf8' }).trim().split('\n')[0]; }
   catch { return; } // not a git checkout: nothing to compare

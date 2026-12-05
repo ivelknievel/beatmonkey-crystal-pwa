@@ -6,7 +6,7 @@ test('standalone demo: synthetic navigation, audio and isolation', async ({ page
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => { const Original = window.Audio; const Wrapped = function(...args: ConstructorParameters<typeof Audio>) { const a = new Original(...args); (window as any).__demoAudio = a; return a; }; Wrapped.prototype = Original.prototype; window.Audio = Wrapped as typeof Audio; });
   await page.goto('http://127.0.0.1:4186/wl-demo/');
-  await expect(page.getByText('SYNTHETIC DEMO · SILENT AUDIO · NO REAL DATA')).toBeVisible();
+  await expect(page.getByText('SYNTHETIC DEMO · SYNTHETIC TEST AUDIO · NO REAL DATA')).toBeVisible();
   await expect(page.getByRole('button',{name:/recent sets loaded/})).toBeVisible();
   for (const tab of ['Catalogue', 'Record bag', 'Studio', 'Dig']) {
     await page.getByRole('navigation', {name:'Main'}).getByRole('button',{name:tab,exact:true}).click();
