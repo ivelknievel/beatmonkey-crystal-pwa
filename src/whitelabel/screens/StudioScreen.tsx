@@ -57,6 +57,7 @@ export function StudioScreen() {
         </button>
       </div>
 
+      {import.meta.env.BASE_URL === '/wl-dev/' && (
       <div className="group" aria-label="Development scope">
         <div className="gh">Development slice</div>
         <dl className="devinfo">
@@ -67,6 +68,7 @@ export function StudioScreen() {
           <dt>Build</dt><dd>{import.meta.env.MODE}</dd>
         </dl>
       </div>
+      )}
     </div>
   );
 }
