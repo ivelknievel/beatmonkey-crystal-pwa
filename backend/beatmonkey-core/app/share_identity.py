@@ -58,8 +58,8 @@ class CreateRecording(BaseModel):
 
 def create_share_identity_router(core_db_path: str, nav_db_path: str, current_user_dependency: Callable, authorizer=None) -> APIRouter:
     if authorizer is None:
-        from app.share_access import SubsonicAuthorizer
-        authorizer = SubsonicAuthorizer(nav_db_path)
+        from app.share_access import NavidromeLibraryAuthorizer
+        authorizer = NavidromeLibraryAuthorizer(nav_db_path)
     router = APIRouter(prefix='/api/share/recordings')
 
     def bearer_user(request: Request, user: dict = Depends(current_user_dependency)):
