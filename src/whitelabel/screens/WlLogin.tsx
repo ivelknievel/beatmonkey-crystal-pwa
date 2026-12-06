@@ -33,8 +33,10 @@ export function WlLogin() {
         <button type="submit" className="btn-ink login-submit" disabled={busy}>{busy ? 'Connecting…' : 'Sign in'}</button>
         {error && <p role="alert" className="login-error">{error}</p>}
       </form>
+      {import.meta.env.BASE_URL === '/wl-dev/' && (<>
       <p className="or">DEV SCOPE</p>
       <p className="kicker login-note">Google sign-in is disabled in this development slice (its callback belongs to the production app).</p>
+      </>)}
     </main>
   );
 }
