@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { shareLink, composeShareText } from '../../utils/shareLinks';
+import { shareLink, composeShareText, extractYouTubeVideoId } from '../../utils/shareLinks';
+import { recordingForShare } from '../../services/shareIdentity';
 import { ChevronDown, ListPlus, Disc3, Sparkles, Share2 } from 'lucide-react';
 import { usePlayerStore } from '../../stores/playerStore';
 import { getCoverUrl } from '../../services/subsonic';
@@ -127,8 +128,9 @@ export function FullscreenPlayerOverlay() {
       const tracklist = liveSet.tracklist;
       const cueIndex = tracklist ? findActiveCueIndex(tracklist, seconds) : -1;
       const cue = cueIndex >= 0 && tracklist ? tracklist[cueIndex] : null;
+      const recordingId = await recordingForShare(liveSet);
       const text = composeShareText({
-        set: liveSet,
+        set: { ...liveSet, id: recordingId, songId: undefined },
         seconds,
         cue,
       });
@@ -188,25 +190,8 @@ export function FullscreenPlayerOverlay() {
             </p>
 
             {(() => {
-              const liveSet = usePlayerStore.getState().currentSet || currentSet;
-              if (!liveSet) return null;
-              const currentTime = AudioEngine.getCurrentTime();
-              const tracklist = liveSet.tracklist;
-              const cueIdx = tracklist ? findActiveCueIndex(tracklist, currentTime) : -1;
-              const cue = cueIdx >= 0 && tracklist ? tracklist[cueIdx] : null;
-              const preview = composeShareText({
-                set: liveSet,
-                seconds: currentTime,
-                cue,
-              });
-              return (
-                <pre
-                  aria-label="Deeltekst"
-                  className="text-xs text-gray-300 bg-black/40 border border-white/10 rounded-xl p-3 mb-4 max-h-36 overflow-y-auto whitespace-pre-wrap font-mono select-all"
-                >
-                  {preview}
-                </pre>
-              );
+              const videoId = extractYouTubeVideoId(currentSet?.youtubeUrl);
+              return videoId ? <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" className="block mb-4 text-sm underline">Open oorspronkelijke YouTube-video</a> : null;
             })()}
 
             <button

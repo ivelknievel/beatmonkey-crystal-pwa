@@ -4,6 +4,7 @@ import { Route as rootRoute } from './__root';
 import { getAlbum, getSong, getCoverUrl } from '../services/subsonic';
 import { usePlayerStore } from '../stores/playerStore';
 import { parseShareTime } from '../utils/shareLinks';
+import { isRecordingId, resolveRecording } from '../services/shareIdentity';
 
 export const Route = createRoute({
   getParentRoute: () => rootRoute,
@@ -29,9 +30,12 @@ function SharedSetPage() {
     async function open() {
       try {
         // RootLayout gates this route on the established account session.
-        const song = await getSong(id).catch(() => null);
+        const resolvedId = isRecordingId(id) ? await resolveRecording(id) : id;
         if (cancelled || controller.signal.aborted) return;
-        const albumId = song?.song?.albumId || id;
+        const song = await getSong(resolvedId).catch(() => null);
+        if (isRecordingId(id) && song?.song?.id !== resolvedId) throw new Error('Opname niet toegankelijk');
+        if (cancelled || controller.signal.aborted) return;
+        const albumId = song?.song?.albumId || resolvedId;
         const result = await getAlbum(albumId);
         if (cancelled || controller.signal.aborted) return;
         const album = result?.album;

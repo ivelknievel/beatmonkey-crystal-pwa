@@ -37,7 +37,7 @@ async function shared(overrides = {}) {
   const { Route } = component('src/routes/set.$id.tsx', {
     react: h.react, '@tanstack/react-router': { createRoute: config => ({ ...config, useParams: () => ({ id: 'song-A' }), useSearch: () => ({ t: 42 }) }) },
     './__root': { Route: {} }, '../services/subsonic': { getSong: async () => ({ song: { id: 'song-A', albumId: 'A' } }), getAlbum: async id => album(id), getCoverUrl: id => id },
-    '../stores/playerStore': { usePlayerStore: env.store }, '../utils/shareLinks': { parseShareTime: Number },
+    '../services/shareIdentity': { isRecordingId: () => false }, '../stores/playerStore': { usePlayerStore: env.store }, '../utils/shareLinks': { parseShareTime: Number },
   });
   return { ...env, render: () => renderToStaticMarkup(h.render(Route.component)), unmount: h.unmount };
 }
@@ -104,7 +104,7 @@ test('fullscreen renders no numeric zero for missing year, including festival-on
   const { store, engine } = await environment(); const h = hooks(); const empty = () => null;
   const { FullscreenPlayerOverlay } = component('src/components/Player/FullscreenPlayerOverlay.tsx', {
     react: h.react, 'lucide-react': { ChevronDown: empty, ListPlus: empty, Disc3: empty, Sparkles: empty, Share2: empty },
-    '../../utils/shareLinks': {}, '../../stores/playerStore': { usePlayerStore: store }, '../../services/subsonic': { getCoverUrl: id => id },
+    '../../utils/shareLinks': {}, '../../services/shareIdentity': {}, '../../stores/playerStore': { usePlayerStore: store }, '../../services/subsonic': { getCoverUrl: id => id },
     '../Shared/FavoriteButton': { FavoriteButton: empty }, './Scrubber': { Scrubber: empty }, './PlaybackControls': { PlaybackControls: empty },
     './TracklistSection': { TracklistSection: empty }, './QueueSheet': { QueueSheet: empty }, './Visualizer': { Visualizer: empty }, '../../engine/AudioEngine': { AudioEngine: engine },
   });

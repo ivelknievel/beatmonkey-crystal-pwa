@@ -99,8 +99,10 @@ test('credential navigation bypasses the shell but shared timestamps do not', as
 });
 test('sharing uses HTTPS browser song identity and integer times, cancellation is not an error', async () => {
   const { buildShareUrl, shareLink, parseShareTime } = await moduleSource('src/utils/shareLinks.ts');
-  assert.equal(buildShareUrl({ id: 'album', songId: 'song /?#' }, 42.9), 'https://music.cyberspeeze.online/app/set/song%20%2F%3F%23?t=42');
-  assert.equal(buildShareUrl({ id: 'album /' }, NaN), 'https://music.cyberspeeze.online/app/set/album%20%2F?t=0');
+  const id = 'bm_1234567890abcdef1234567890abcdef';
+  assert.equal(buildShareUrl({ id }, 42.9), `https://music.cyberspeeze.online/go/recording/${id}?t=42`);
+  assert.equal(buildShareUrl({ id }, NaN), `https://music.cyberspeeze.online/go/recording/${id}?t=0`);
+  assert.throws(() => buildShareUrl({ id: 'album /' }, 0));
   for (const v of ['-1', '1.5', 'Infinity', '9007199254740992', undefined]) assert.equal(parseShareTime(v), 0);
   assert.equal(parseShareTime('42'), 42);
   assert.equal(await shareLink({ title: 't', text: 's', url: 'https://example.test' }, { share: async () => { throw Object.assign(Error(), { name: 'AbortError' }); } }), 'cancelled');
@@ -118,7 +120,7 @@ test('shared route observes timestamp and ignores late song metadata', async () 
     '@tanstack/react-router': { createRoute: config => ({ ...config, useParams: () => params, useSearch: () => search }) }, react,
     'react/jsx-runtime': { jsx: () => null, jsxs: () => null }, './__root': { Route: {} },
     '../services/subsonic': { getSong: id => id === 'song-A' ? a : Promise.resolve({ song: { id, albumId: 'album-B' } }), getAlbum: async id => ({ album: { id, name: id, song: [{ id: 'first-song' }, { id: 'song-B' }] } }), getCoverUrl: id => id },
-    '../stores/playerStore': { usePlayerStore: store }, '../utils/shareLinks': await moduleSource('src/utils/shareLinks.ts'),
+    '../services/shareIdentity': { isRecordingId: () => false }, '../stores/playerStore': { usePlayerStore: store }, '../utils/shareLinks': await moduleSource('src/utils/shareLinks.ts'),
   });
   Route.component(); assert.ok(effects[0].deps.includes(42), 'timestamp is an effect dependency');
   cleanups.push(effects[0].fn()); effects = []; params = { id: 'song-B' }; search = { t: 81 };

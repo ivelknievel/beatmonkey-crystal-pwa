@@ -81,7 +81,9 @@ export function buildYouTubeShareUrl(urlOrVideoId: string, seconds = 0): string 
 }
 
 export function buildShareUrl(set: { id: string; songId?: string }, seconds = 0): string {
-  return buildIosShareUrl(set, seconds);
+  if (!/^bm_[0-9a-f]{32}$/.test(set.id)) throw new Error('Ongeldige opname-identiteit');
+  const time = Number.isFinite(seconds) ? parseShareTime(Math.max(0, Math.floor(seconds))) : 0;
+  return `https://music.cyberspeeze.online/go/recording/${set.id}?t=${time}`;
 }
 
 export interface ShareComposerOptions {
@@ -112,16 +114,12 @@ export function composeShareText(
   let set: { id: string; songId?: string; title: string; artist?: string; youtubeUrl?: string; videoId?: string };
   let seconds: number | undefined;
   let cue: { artist?: string; title?: string } | null | undefined;
-  let youtubeUrl: string | undefined;
-  let videoId: string | undefined;
 
   if (targetOrOptions && 'set' in targetOrOptions && typeof (targetOrOptions as any).set === 'object') {
     const opts = targetOrOptions as ShareComposerOptions;
     set = opts.set;
     seconds = opts.seconds;
     cue = opts.cue;
-    youtubeUrl = opts.youtubeUrl;
-    videoId = opts.videoId;
   } else {
     set = targetOrOptions as any;
     seconds = secondsArg;
@@ -152,14 +150,7 @@ export function composeShareText(
     : `🎵 Om ${timeStr} in ${title}`;
 
   const sections: string[] = [header];
-  sections.push(buildAndroidShareUrl(set, safeSeconds).replace('https://music.cyberspeeze.online', 'Android: https://music.cyberspeeze.online'));
-  sections.push(buildIosShareUrl(set, safeSeconds).replace('https://music.cyberspeeze.online', 'IOS: https://music.cyberspeeze.online'));
-
-  const ytCandidate = videoId || youtubeUrl || set?.videoId || set?.youtubeUrl;
-  const resolvedVideoId = extractYouTubeVideoId(ytCandidate);
-  if (resolvedVideoId) {
-    sections.push(`YouTube: https://www.youtube.com/watch?v=${resolvedVideoId}&t=${safeSeconds}s`);
-  }
+  sections.push(buildShareUrl(set, safeSeconds));
 
   sections.push('#BeatmonkeyCrystal');
 
