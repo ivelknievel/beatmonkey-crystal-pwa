@@ -56,8 +56,8 @@ test('resume eligibility (30 s < pos < dur − 60 s) and catalogue numbers', () 
   assert.equal(L.isResumeEligible(31, 3600), true);
   assert.equal(L.isResumeEligible(3540, 3600), false);
   assert.equal(L.isResumeEligible(100, 0), false);
-  assert.equal(L.catalogueNumber(0, 248), 'WL-0248');
-  assert.equal(L.catalogueNumber(247, 248), 'WL-0001');
+  assert.equal(L.catalogueNumber(0, 248), 'BM-0248');
+  assert.equal(L.catalogueNumber(247, 248), 'BM-0001');
 });
 
 test('festival extraction and sleeve style', () => {

@@ -59,7 +59,7 @@ export function CatalogueScreen() {
       <div className="searchbar">
         <IconSearch />
         <label htmlFor="wl-cat-search" className="sr-only">Search DJ, title, event, catalogue no. or track</label>
-        <input id="wl-cat-search" ref={inputRef} type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search DJ, event, WL-no., track…" autoComplete="off" />
+        <input id="wl-cat-search" ref={inputRef} type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search DJ, event, BM-no., track…" autoComplete="off" />
         {q && <button type="button" className="iconbtn sm" aria-label="Clear search" onClick={() => setQ('')}><IconX /></button>}
       </div>
       <div className="seg" role="tablist" aria-label="Catalogue sections">

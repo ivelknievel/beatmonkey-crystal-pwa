@@ -66,7 +66,7 @@ export function BoothPlayer() {
   const span = spans[spanIdx];
   const currentTrack = span ? tracks[span.index] : undefined;
   const festival = useMemo(() => (set ? extractFestivalName(set.title, known) : null), [set, known]);
-  const catNo = sets.find(s => s.id === set?.id)?.catNo ?? 'WL-····';
+  const catNo = sets.find(s => s.id === set?.id)?.catNo ?? 'BM-····';
 
   // Undo pill auto-hides after 8 s.
   useEffect(() => {

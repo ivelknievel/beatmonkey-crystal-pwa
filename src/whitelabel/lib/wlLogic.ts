@@ -82,7 +82,7 @@ export function minutesLeft(position: number, duration: number): number {
 /** Cosmetic catalogue number (HANDOFF §6.5): newest = highest number. */
 export function catalogueNumber(index: number, total: number): string {
   const n = Math.max(1, total - index);
-  return `WL-${String(n).padStart(4, '0')}`;
+  return `BM-${String(n).padStart(4, '0')}`;
 }
 
 /**
