@@ -10,7 +10,7 @@ async function moduleSource(file) {
   return exports;
 }
 const id = 'bm_1234567890abcdef1234567890abcdef';
-const base = `https://music.cyberspeeze.online/go/recording/${id}`;
+const base = `https://music.cyberspeeze.online/listen/${id}`;
 
 test('one canonical link: cue, hours and time normalization', async () => {
   const { composeShareText } = await moduleSource('src/utils/shareLinks.ts');

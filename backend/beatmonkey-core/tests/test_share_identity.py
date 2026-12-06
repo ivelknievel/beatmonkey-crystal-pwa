@@ -27,7 +27,9 @@ class ShareIdentityTests(unittest.TestCase):
                 raise HTTPException(401, "auth required")
             return {"user_id": value[7:]}
         self.app = FastAPI()
-        self.app.include_router(create_share_identity_router(self.core, self.nav, current_user))
+        class AllowFixture:
+            async def authorize(self, user, song_id): pass
+        self.app.include_router(create_share_identity_router(self.core, self.nav, current_user, AllowFixture()))
         self.client = TestClient(self.app)
         self.alice = {"Authorization": "Bearer alice"}
         self.bob = {"Authorization": "Bearer bob"}
@@ -49,7 +51,7 @@ class ShareIdentityTests(unittest.TestCase):
         self.assertEqual(response.headers['cache-control'], 'no-store')
 
     def test_album_is_resolved_only_when_unique_and_active(self):
-        self.assertEqual(self.create(kind='album', id='album-two').status_code, 409)
+        self.assertEqual(self.create(kind='album', id='album-two').status_code, 404)
         self.assertEqual(self.create(kind='album', id='album-gone').status_code, 404)
         self.assertEqual(self.create(kind='song', id='gone').status_code, 404)
         by_album = self.create(kind='album', id='album-one')

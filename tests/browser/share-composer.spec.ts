@@ -129,7 +129,7 @@ async function login(page: Page, user = 'audit-a') {
 
 const expected = '🎵 Om 17:30 in Cosmic Gate live at EDC Colombia 2026\n' +
   'Cosmic Gate & Diana Miro - Nothing To Hide WAKE YOUR MIND (BLACK HOLE )\n\n' +
-  `https://music.cyberspeeze.online/go/recording/${RECORDING}?t=1050\n\n#BeatmonkeyCrystal`;
+  `https://music.cyberspeeze.online/listen/${RECORDING}?t=1050\n\n#BeatmonkeyCrystal`;
 
 async function openShare(page: Page) {
   await page.getByRole('button', { name: 'Deel liveset', exact: true }).click();
@@ -186,7 +186,7 @@ test('clipboard fallback preserves complete text, missing source omits only YouT
   await share.getByRole('button', { name: 'Vanaf het begin', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__copied)).toBeTruthy();
   const text = await page.evaluate(() => (window as any).__copied);
-  expect(text).toBe(`🎵 Om 0:00 in Cosmic Gate live at EDC Colombia 2026\n\nhttps://music.cyberspeeze.online/go/recording/${RECORDING}?t=0\n\n#BeatmonkeyCrystal`);
+  expect(text).toBe(`🎵 Om 0:00 in Cosmic Gate live at EDC Colombia 2026\n\nhttps://music.cyberspeeze.online/listen/${RECORDING}?t=0\n\n#BeatmonkeyCrystal`);
   await expect(player).toContainText('Link gekopieerd.');
   expect(leaks).toEqual([]);
 });
@@ -194,7 +194,24 @@ test('clipboard fallback preserves complete text, missing source omits only YouT
 
 test('new recording link resolves after login, keeps distinct timestamps and denies inaccessible song', async ({ context, page }) => {
   const leaks = await fixtures(context, page, { blockServiceWorker: true });
-  await page.goto(`/app/set/${RECORDING}?t=1050`);
+  // Real 302 from a local server: WebKit cannot fulfil redirect statuses, and a
+  // genuine redirect is stronger evidence than an intercepted response anyway.
+  const http = await import('node:http');
+  const preview = new URL(test.info().project.use.baseURL!);
+  const server = http.createServer((req, res) => {
+    const input = new URL(req.url || '/', 'http://127.0.0.1');
+    const id = input.pathname.slice('/listen/'.length);
+    res.writeHead(302, { location: `${preview.origin}/app/set/${id}${input.search}`, 'x-fixture': '1', 'cache-control': 'no-store' });
+    res.end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as any).port as number;
+  try {
+    await page.goto(`http://127.0.0.1:${port}/listen/${RECORDING}?t=1050`);
+    await expect(page).toHaveURL(new RegExp(`/app/set/${RECORDING}\\?t=1050`));
+  } finally {
+    server.close();
+  }
   await expect(page.getByLabel('Gebruikersnaam', { exact: true })).toBeVisible();
   await page.getByLabel('Gebruikersnaam', { exact: true }).fill('audit-a');
   await page.getByLabel('Wachtwoord', { exact: true }).fill('synthetic-fixture-only');

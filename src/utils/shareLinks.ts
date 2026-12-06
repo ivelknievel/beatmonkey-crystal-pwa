@@ -83,7 +83,7 @@ export function buildYouTubeShareUrl(urlOrVideoId: string, seconds = 0): string 
 export function buildShareUrl(set: { id: string; songId?: string }, seconds = 0): string {
   if (!/^bm_[0-9a-f]{32}$/.test(set.id)) throw new Error('Ongeldige opname-identiteit');
   const time = Number.isFinite(seconds) ? parseShareTime(Math.max(0, Math.floor(seconds))) : 0;
-  return `https://music.cyberspeeze.online/go/recording/${set.id}?t=${time}`;
+  return `https://music.cyberspeeze.online/listen/${set.id}?t=${time}`;
 }
 
 export interface ShareComposerOptions {

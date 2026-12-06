@@ -18,7 +18,7 @@ const stable = 'bm_1234567890abcdef1234567890abcdef';
 test('composer emits exactly one canonical HTTPS URL without YouTube', () => {
   const { composeShareText } = load('src/utils/shareLinks.ts');
   const text = composeShareText({ set: { id: stable, title: 'Set', youtubeUrl:'https://youtu.be/12345678901' }, seconds: 123 });
-  assert.deepEqual(text.match(/https:\/\/\S+/g), [`https://music.cyberspeeze.online/go/recording/${stable}?t=123`]);
+  assert.deepEqual(text.match(/https:\/\/\S+/g), [`https://music.cyberspeeze.online/listen/${stable}?t=123`]);
   assert.match(text, /2:03/);
 });
 

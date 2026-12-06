@@ -9,7 +9,7 @@ import uuid
 from typing import Callable, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 
@@ -56,8 +56,19 @@ class CreateRecording(BaseModel):
     id: str = Field(min_length=1, max_length=128)
 
 
-def create_share_identity_router(core_db_path: str, nav_db_path: str, current_user_dependency: Callable) -> APIRouter:
+def create_share_identity_router(core_db_path: str, nav_db_path: str, current_user_dependency: Callable, authorizer=None) -> APIRouter:
+    if authorizer is None:
+        from app.share_access import SubsonicAuthorizer
+        authorizer = SubsonicAuthorizer(nav_db_path)
     router = APIRouter(prefix='/api/share/recordings')
+
+    def bearer_user(request: Request, user: dict = Depends(current_user_dependency)):
+        # Do not let the general-purpose legacy query/cookie fallback carry
+        # credentials for these endpoints. Never put tokens in share links.
+        auth = request.headers.get('authorization', '')
+        if not auth.lower().startswith('bearer ') or not auth[7:].strip():
+            raise HTTPException(401, 'Authentication required', headers={'Cache-Control':'no-store'})
+        return user
 
     def nav_conn() -> sqlite3.Connection:
         # uri quoting and mode=ro prevent creation and writes.
@@ -73,15 +84,18 @@ def create_share_identity_router(core_db_path: str, nav_db_path: str, current_us
         except sqlite3.Error as exc:
             raise HTTPException(503, 'Recording service unavailable') from exc
         if len(rows) > 1:
-            raise HTTPException(409, 'Album contains multiple recordings')
+            raise HTTPException(404, 'Recording not found')
         if not rows:
             raise HTTPException(404, 'Recording not found')
         return rows[0][0]
 
     @router.post('')
-    def create(body: CreateRecording, response: Response, user: dict = Depends(current_user_dependency)):
+    async def create(body: CreateRecording, response: Response, user: dict = Depends(bearer_user)):
         response.headers['Cache-Control'] = 'no-store'
         song_id = active_song(body.kind, body.id)
+        await authorizer.authorize(user, song_id)
+        if active_song(body.kind, body.id) != song_id:
+            raise HTTPException(404, 'Recording not found')
         try:
             with sqlite3.connect(core_db_path, timeout=5) as db:
                 db.execute('BEGIN IMMEDIATE')
@@ -100,7 +114,7 @@ def create_share_identity_router(core_db_path: str, nav_db_path: str, current_us
             raise HTTPException(503, 'Recording service unavailable') from exc
 
     @router.get('/{recording_id}')
-    def resolve(recording_id: str, response: Response, user: dict = Depends(current_user_dependency)):
+    async def resolve(recording_id: str, response: Response, user: dict = Depends(bearer_user)):
         response.headers['Cache-Control'] = 'no-store'
         if not RECORDING_ID.fullmatch(recording_id):
             raise HTTPException(404, 'Recording not found')
@@ -111,6 +125,16 @@ def create_share_identity_router(core_db_path: str, nav_db_path: str, current_us
             raise HTTPException(503, 'Recording service unavailable') from exc
         if not row:
             raise HTTPException(404, 'Recording not found')
-        return {'song_id': active_song('song', row[0])}
+        song_id = active_song('song', row[0])
+        await authorizer.authorize(user, song_id)
+        # Rebinding while awaiting the upstream check must not disclose a stale ID.
+        try:
+            with sqlite3.connect(core_db_path) as db:
+                current = db.execute('SELECT current_song_id FROM share_recordings WHERE recording_id=?', (recording_id,)).fetchone()
+        except sqlite3.Error as exc:
+            raise HTTPException(503, 'Recording service unavailable') from exc
+        if not current or current[0] != song_id or active_song('song', song_id) != song_id:
+            raise HTTPException(404, 'Recording not found')
+        return {'song_id': song_id}
 
     return router

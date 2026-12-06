@@ -1,8 +1,8 @@
-# REVIEW FIXTURE ONLY. Not an active Caddyfile. Put the /go/recording matcher
+# REVIEW FIXTURE ONLY. Not an active Caddyfile. Put the /listen matcher
 # before the legacy /go handler inside the existing music host route block.
 # query is deliberately preserved by Caddy's request URI rewrite; only strict
 # opaque IDs are accepted and no server-side identity resolution occurs here.
-@bmRecording path_regexp bmRecording ^/go/recording/(bm_[0-9a-f]{32})$
+@bmRecording path_regexp bmRecording ^/listen/(bm_[0-9a-f]{32})$
 handle @bmRecording {
     header Cache-Control "no-store"
     header Location "/app/set/{re.bmRecording.1}?{query}"

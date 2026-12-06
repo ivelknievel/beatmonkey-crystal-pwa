@@ -100,8 +100,8 @@ test('credential navigation bypasses the shell but shared timestamps do not', as
 test('sharing uses HTTPS browser song identity and integer times, cancellation is not an error', async () => {
   const { buildShareUrl, shareLink, parseShareTime } = await moduleSource('src/utils/shareLinks.ts');
   const id = 'bm_1234567890abcdef1234567890abcdef';
-  assert.equal(buildShareUrl({ id }, 42.9), `https://music.cyberspeeze.online/go/recording/${id}?t=42`);
-  assert.equal(buildShareUrl({ id }, NaN), `https://music.cyberspeeze.online/go/recording/${id}?t=0`);
+  assert.equal(buildShareUrl({ id }, 42.9), `https://music.cyberspeeze.online/listen/${id}?t=42`);
+  assert.equal(buildShareUrl({ id }, NaN), `https://music.cyberspeeze.online/listen/${id}?t=0`);
   assert.throws(() => buildShareUrl({ id: 'album /' }, 0));
   for (const v of ['-1', '1.5', 'Infinity', '9007199254740992', undefined]) assert.equal(parseShareTime(v), 0);
   assert.equal(parseShareTime('42'), 42);
