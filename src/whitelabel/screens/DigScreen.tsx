@@ -15,7 +15,7 @@ export function Logo() {
   return (
     <div className="logo">
       <div className="seal"><img src={apeSeal} alt="" /></div>
-      <div><div className="w1">BEATMONKEY</div><div className="w2">WHITE LABEL</div></div>
+      <div><div className="w1">BEATMONKEY</div><div className="w2">LIVE SETS</div></div>
     </div>
   );
 }

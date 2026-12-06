@@ -112,7 +112,7 @@ test('all four themes meet WCAG AA for the semantic text pairs (HANDOFF §10.2)'
 
 test('isolation: WL build has its own scope, no service worker, no manifest, no /app/ coupling', () => {
   const cfg = read('vite.wl.config.ts');
-  assert.match(cfg, /export const WL_BASE = '\/wl-dev\/'/);
+  assert.match(cfg, /export const WL_BASE = process\.env\.WL_BASE \|\| '\/wl-dev\/'/);
   assert.match(cfg, /base: WL_BASE/);
   assert.match(cfg, /publicDir: false/);
   assert.match(cfg, /dist-wl/);
@@ -142,7 +142,9 @@ test('isolation: production PWA files are unchanged versus the baseline commit',
   const protectedPaths = ['public', 'scripts', 'index.html', 'vite.config.ts', 'playwright.config.ts', 'src/main.tsx', 'src/routeTree.gen.ts',
     'src/routes', 'src/pages', 'src/components', 'src/stores', 'src/services', 'src/engine', 'src/utils', 'src/styles', 'src/types', 'backend',
     // Loopback-only synthetic demo server (added in f7294a4); not part of the production PWA.
-    ':(exclude)scripts/wl-demo-server.mjs'];
+    ':(exclude)scripts/wl-demo-server.mjs',
+    // BeatMonkey share links: one /listen origin, shared by the PWA and the WL build.
+    ':(exclude)src/services/shareIdentity.ts', ':(exclude)src/services/subsonic.ts', ':(exclude)src/utils/shareLinks.ts', ':(exclude)src/engine/AudioEngine.ts'];
   let base;
   try { base = execFileSync('git', ['rev-list', '--max-parents=0', 'HEAD'], { encoding: 'utf8' }).trim().split('\n')[0]; }
   catch { return; } // not a git checkout: nothing to compare

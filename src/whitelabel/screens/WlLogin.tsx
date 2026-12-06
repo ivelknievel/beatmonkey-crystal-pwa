@@ -23,7 +23,7 @@ export function WlLogin() {
   return (
     <main className="login">
       <div className="bigseal" aria-hidden="true"><img src={apeSeal} alt="" /></div>
-      <h1>Beatmonkey<br />White Label</h1>
+      <h1>BeatMonkey</h1>
       <p>Sign in to dig through the crate.</p>
       <form onSubmit={submit} className="login-form">
         <label htmlFor="wl-user">Username</label>

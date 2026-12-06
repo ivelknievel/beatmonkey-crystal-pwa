@@ -19,7 +19,7 @@ export interface WlPalette {
 
 export const WL_THEMES: Record<WlThemeId, WlPalette> = {
   'white-label': {
-    name: 'White Label',
+    name: 'BeatMonkey',
     paper: '#EEE9DF', paper2: '#E4DDD0', card: '#F7F4EE',
     ink: '#151311', ink2: '#4A4540', ink3: '#656058',
     pink: '#FF3D7F', pinkText: '#B02A58', blue: '#2B4BFF', yellow: '#FFD23F', green: '#19B36B',

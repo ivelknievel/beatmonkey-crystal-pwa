@@ -213,9 +213,9 @@ function updateMediaSessionMetadata(meta: Partial<SetInfo>) {
   }
 
   navigator.mediaSession.metadata = new MediaMetadata({
-    title: meta.title || 'Beatmonkey Set',
-    artist: meta.artist || 'Beatmonkey Crystal',
-    album: meta.festival || 'Beatmonkey Crystal',
+    title: meta.title || 'BeatMonkey set',
+    artist: meta.artist || 'BeatMonkey',
+    album: meta.festival || 'BeatMonkey',
     artwork: artworkList,
   });
 }

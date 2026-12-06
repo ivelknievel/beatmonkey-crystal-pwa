@@ -68,7 +68,7 @@ function useDeckTracklist() {
 function DevSidePanel() {
   return (
     <aside className="side" aria-label="About this development slice">
-      <h1>BEATMONKEY<br />WHITE LABEL</h1>
+      <h1>BEATMONKEY<br />LIVE SETS</h1>
       <p className="tag">DEV SLICE · {import.meta.env.BASE_URL}</p>
       <h2>Real in this slice</h2>
       <p>Shell, 4 tabs with remembered stacks, Dig crate on the existing recent-sets feed, festivals & DJs, catalogue filter/sort, record-bag sets (Subsonic stars), set page + tracklist with swipe & menu, mini deck and WL booth (platter jog, synthesised overview waveform, in-set prev/next, undo, tracklist sheet) on the existing player store.</p>

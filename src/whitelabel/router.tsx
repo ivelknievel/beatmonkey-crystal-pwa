@@ -5,12 +5,13 @@ import { CatalogueScreen } from './screens/CatalogueScreen';
 import { BagScreen } from './screens/BagScreen';
 import { StudioScreen } from './screens/StudioScreen';
 import { SetScreen } from './screens/SetScreen';
+import { ListenScreen } from './screens/ListenScreen';
 
 // Separate route tree for the WL dev slice. Each tab owns its own set-page route so
 // a set opened in Catalogue stays on the Catalogue stack (HANDOFF §4 tab stacks).
 const rootRoute = createRootRoute({
   component: WlShell,
-  notFoundComponent: () => <div className="empty"><div className="big">wrong groove</div>This page does not exist in the White Label slice.</div>,
+  notFoundComponent: () => <div className="empty"><div className="big">wrong groove</div>This page does not exist.</div>,
 });
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -25,8 +26,10 @@ const digSetRoute = createRoute({ getParentRoute: () => rootRoute, path: '/dig/s
 const catalogueSetRoute = createRoute({ getParentRoute: () => rootRoute, path: '/catalogue/set/$id', component: SetScreen });
 const bagSetRoute = createRoute({ getParentRoute: () => rootRoute, path: '/bag/set/$id', component: SetScreen });
 
+const listenRoute = createRoute({ getParentRoute: () => rootRoute, path: '/set/$id', component: ListenScreen });
+
 const routeTree = rootRoute.addChildren([
-  indexRoute, digRoute, catalogueRoute, bagRoute, studioRoute, digSetRoute, catalogueSetRoute, bagSetRoute,
+  indexRoute, listenRoute, digRoute, catalogueRoute, bagRoute, studioRoute, digSetRoute, catalogueSetRoute, bagSetRoute,
 ]);
 
 export function createWlRouter() {

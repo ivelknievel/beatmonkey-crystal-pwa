@@ -47,7 +47,7 @@ test('exact example at seconds 1050 with set, cue, Android, IOS, YouTube, and ha
     'Android: https://music.cyberspeeze.online/go/set/2tOSEwE7kRK1Mg0jJsBXDn?t=1050\n\n' +
     'IOS: https://music.cyberspeeze.online/app/set/2tOSEwE7kRK1Mg0jJsBXDn?t=1050\n\n' +
     'YouTube: https://www.youtube.com/watch?v=yClxCRg6b-8&t=1050s\n\n' +
-    '#BeatmonkeyCrystal';
+    '#BeatMonkey';
 
   assert.equal(result, expected);
 });
@@ -105,7 +105,7 @@ test('absent YouTube omits ONLY the YouTube line; no invented fallback', async (
     'Artist - Track\n\n' +
     'Android: https://music.cyberspeeze.online/go/set/abc?t=120\n\n' +
     'IOS: https://music.cyberspeeze.online/app/set/abc?t=120\n\n' +
-    '#BeatmonkeyCrystal';
+    '#BeatMonkey';
 
   assert.equal(textNoYt, expected);
 
@@ -130,7 +130,7 @@ test('cue variations: absent cue omits line 2; title only and artist only suppor
     '🎵 Om 1:00 in Set Only\n\n' +
       'Android: https://music.cyberspeeze.online/go/set/abc?t=60\n\n' +
       'IOS: https://music.cyberspeeze.online/app/set/abc?t=60\n\n' +
-      '#BeatmonkeyCrystal'
+      '#BeatMonkey'
   );
 
   // Cue with title only
@@ -178,7 +178,7 @@ test('native navigator.share full text only, clipboard exact text, and AbortErro
     },
   };
 
-  const composed = '🎵 Om 1:00 in Set\n\nAndroid: ...\n\nIOS: ...\n\n#BeatmonkeyCrystal';
+  const composed = '🎵 Om 1:00 in Set\n\nAndroid: ...\n\nIOS: ...\n\n#BeatMonkey';
 
   // Native share passes full text only (no duplicate url)
   const res1 = await shareLink({ title: 'Deel Liveset', text: composed }, mockShare);

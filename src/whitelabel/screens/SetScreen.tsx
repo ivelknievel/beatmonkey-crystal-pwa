@@ -3,7 +3,8 @@ import { useParams } from '@tanstack/react-router';
 import { usePlayerStore } from '../../stores/playerStore';
 import { getAlbum, getCoverUrl } from '../../services/subsonic';
 import { getTracklist } from '../../services/discoveryApi';
-import { buildShareUrl } from '../../utils/shareLinks';
+import { parseShareTime } from '../../utils/shareLinks';
+import { shareRecording } from '../lib/shareRecording';
 import type { SetInfo, TrackCue } from '../../types';
 import { toWlSets, useKnownFestivalNames, useWlLibraryStatus, useWlSets, type WlSet } from '../data/library';
 import { formatDeckTime, formatDuration, isIdTrack, resolveCurrentTrackIndex } from '../lib/wlLogic';
@@ -68,6 +69,18 @@ export function SetScreen() {
     return () => { alive = false; };
   }, [id]);
 
+  const startAt = useMemo(() => {
+    try { const v = new URLSearchParams(window.location.search).get('t'); return v === null ? null : parseShareTime(v); } catch { return null; }
+  }, [id]);
+  const [startedFromLink, setStartedFromLink] = useState(false);
+  useEffect(() => {
+    if (startAt === null || !set || startedFromLink) return;
+    setStartedFromLink(true);
+    const p = usePlayerStore.getState();
+    if (p.currentSetId === id) { p.seek(startAt); return; }
+    void p.loadSet(set, startAt);
+  }, [startAt, set, id, startedFromLink]);
+
   const list = storeTracklist && storeTracklist.length ? storeTracklist : tracks;
   const currentIndex = isCurrent ? resolveCurrentTrackIndex(list ?? undefined, currentTime) : -1;
   const ids = (list ?? []).filter(t => isIdTrack(t)).length;
@@ -91,11 +104,7 @@ export function SetScreen() {
     void player.loadSet(set, t.timeSec);
   };
   const share = async () => {
-    const url = buildShareUrl(set, isCurrent ? Math.floor(currentTime) : 0);
-    try {
-      if (typeof navigator.share === 'function') await navigator.share({ title: set.title, url });
-      else { await navigator.clipboard.writeText(url); toast('Set link copied'); }
-    } catch (e) { if ((e as DOMException)?.name !== 'AbortError') toast('Sharing is not available here'); }
+    await shareRecording(set, isCurrent ? Math.floor(currentTime) : 0, toast, `${set.artist} – ${set.title}`);
   };
   const primaryLabel = isCurrent ? (isPlaying ? 'Pause' : currentTime > 30 ? `Resume at ${formatDeckTime(currentTime)}` : 'Play set') : 'Play set';
 

@@ -1,6 +1,6 @@
 import { useRef, useState, type PointerEvent } from 'react';
 import type { SetInfo, TrackCue } from '../../types';
-import { buildShareUrl } from '../../utils/shareLinks';
+import { shareRecording } from '../lib/shareRecording';
 import {
   SWIPE_AXIS_RATIO, SWIPE_THRESHOLD_PX, buildSpotifySearchUrl, buildTrackShareText, clampSwipeOffset,
   formatDeckTime, isIdTrack, resolveSwipeAction,
@@ -25,14 +25,7 @@ interface TrackListProps {
 /** Direction decided for WL (vooronderzoek §5): swipe LEFT = share, swipe RIGHT = Spotify search. */
 export async function shareTrack(set: SetInfo, track: TrackCue, toast: (m: string) => void) {
   const text = buildTrackShareText(track, set.artist, set.title);
-  const url = buildShareUrl(set, Math.floor(track.timeSec));
-  try {
-    if (typeof navigator.share === 'function') { await navigator.share({ text, url }); return; }
-    await navigator.clipboard.writeText(`${text}\n${url}`);
-    toast('Track link copied');
-  } catch (err) {
-    if ((err as DOMException)?.name !== 'AbortError') toast('Sharing is not available here');
-  }
+  await shareRecording(set, Math.floor(track.timeSec), toast, text);
 }
 
 export function openSpotifySearch(track: TrackCue, toast: (m: string) => void) {

@@ -1,3 +1,14 @@
+declare const __BM_PUBLIC_ORIGIN__: string | undefined;
+// Build-time public origin for share links; production when unset. typeof keeps this safe outside Vite.
+export const PUBLIC_ORIGIN = ((typeof __BM_PUBLIC_ORIGIN__ === 'string' && __BM_PUBLIC_ORIGIN__) || 'https://music.cyberspeeze.online').replace(/\/+$/, '');
+
+/** One stable link for Android (App Link), browsers and iOS: /listen/bm_…?t=seconds. */
+export function buildListenUrl(recordingId: string, seconds = 0): string {
+  if (!/^bm_[0-9a-f]{32}$/.test(recordingId)) throw new Error('Ongeldige opname-identiteit');
+  const time = Number.isFinite(seconds) ? parseShareTime(Math.max(0, Math.floor(seconds))) : 0;
+  return `${PUBLIC_ORIGIN}/listen/${recordingId}?t=${time}`;
+}
+
 export function parseShareTime(value: unknown): number {
   if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : 0;
   if (typeof value !== 'string' || !/^\d+$/.test(value)) return 0;
@@ -161,7 +172,7 @@ export function composeShareText(
     sections.push(`YouTube: https://www.youtube.com/watch?v=${resolvedVideoId}&t=${safeSeconds}s`);
   }
 
-  sections.push('#BeatmonkeyCrystal');
+  sections.push('#BeatMonkey');
 
   return sections.join('\n\n');
 }

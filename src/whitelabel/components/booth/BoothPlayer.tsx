@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePlayerStore } from '../../../stores/playerStore';
-import { buildShareUrl } from '../../../utils/shareLinks';
+import { shareRecording } from '../../lib/shareRecording';
 import type { TrackCue } from '../../../types';
 import {
   BOOTH_SKIP_BACK_SEC, BOOTH_SKIP_FWD_SEC, UNDO_VISIBLE_MS, adjacentTrackStart, buildTrackSpans, clampSeek,
@@ -29,7 +29,7 @@ const IconUndo = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 
 /**
  * The White Label booth (HANDOFF §4.4, Android `BoothPlayerScreen`). Replaces the reused
- * Crystal full player in the WL build. Bound 1:1 to the shared production player store /
+ * previous full player in this build. Bound 1:1 to the shared production player store /
  * AudioEngine: play/pause/seek/skip go through the same actions as everywhere else, so
  * position saving, restore and session handling are unchanged.
  */
@@ -117,11 +117,7 @@ export function BoothPlayer() {
     go(`/${['dig', 'catalogue', 'bag'].includes(tab) ? tab : 'dig'}/set/${set.id}`);
   };
   const share = async (fromNow: boolean) => {
-    const url = buildShareUrl(set, fromNow ? Math.floor(readPlayhead()) : 0);
-    try {
-      if (typeof navigator.share === 'function') await navigator.share({ title: set.title, url });
-      else { await navigator.clipboard.writeText(url); toast('Set link copied'); }
-    } catch (e) { if ((e as DOMException)?.name !== 'AbortError') toast('Sharing is not available here'); }
+    await shareRecording(set, fromNow ? Math.floor(readPlayhead()) : 0, toast, `${set.artist} – ${set.title}`);
   };
 
   const prev = adjacentTrackStart(spans, pos, -1);
