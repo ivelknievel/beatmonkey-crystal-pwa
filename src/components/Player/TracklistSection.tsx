@@ -8,6 +8,7 @@ import { ListMusic, ChevronDown, Loader2, AlertCircle, Music, RefreshCw, Plus, X
 import { AudioEngine } from '../../engine/AudioEngine';
 import { formatTime } from '../../utils/format';
 import { shareLink, composeShareText } from '../../utils/shareLinks';
+import { recordingForShare } from '../../services/shareIdentity';
 import { authenticatedFetch } from '../../services/authService';
 
 const BASE = 'https://music.cyberspeeze.online';
@@ -240,8 +241,10 @@ export function TracklistSection({
   const handleShare = useCallback(async (track: TrackCue) => {
     if (!currentSet) return;
     try {
+      if (!Number.isFinite(track.timeSec) || track.timeSec < 0) throw new Error('Tijdstip onbekend');
+      const recordingId = await recordingForShare(currentSet);
       const text = composeShareText({
-        set: currentSet,
+        set: { ...currentSet, id: recordingId, songId: undefined },
         seconds: track.timeSec,
         cue: track,
       });

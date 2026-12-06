@@ -1,0 +1,30 @@
+--- a/app/main.py
++++ b/app/main.py
+@@ -30,6 +30,8 @@
+     get_all_navidrome_users,
+     validate_security_configuration
+ )
++from app.share_identity import create_share_identity_router
++from app.database import CORE_DB_PATH
+ from app.database import (
+     get_db,
+     init_db,
+@@ -152,6 +154,7 @@
+ 
+ # Register unified session and download routers
+ install_unified(app, get_current_user)
++app.include_router(create_share_identity_router(CORE_DB_PATH, NAVIDROME_DB_PATH, get_current_user))
+ app.include_router(create_track_moment_router(get_current_user))
+ 
+ def get_current_admin_user(current_user: dict = Depends(get_current_user)) -> dict:
+--- a/app/database.py
++++ b/app/database.py
+@@ -58,6 +58,8 @@
+     conn = sqlite3.connect(CORE_DB_PATH, check_same_thread=False, timeout=30.0)
+     conn.execute("PRAGMA busy_timeout = 5000")
+     cursor = conn.cursor()
++    from app.share_identity import install_schema as install_share_identity_schema
++    install_share_identity_schema(conn)
+ 
+     cursor.execute("""
+     CREATE TABLE IF NOT EXISTS listen_history (

@@ -21,7 +21,7 @@ usePlayerStore.subscribe((state) => {
   }
   lastSetIdentity = currentIdentity;
 
-  if (!currentSet || (!currentSet.id && !currentSet.songId)) {
+  if (!currentSet || !currentSet.songId) {
     return;
   }
 
@@ -29,8 +29,7 @@ usePlayerStore.subscribe((state) => {
     return;
   }
 
-  const targetId = currentSet.id || currentSet.songId!;
-  const targetSongId = currentSet.songId;
+  const targetId = currentSet.songId;
   const capturedGen = getAccountGeneration();
 
   fetchShareSource(targetId).then((youtubeUrl) => {
@@ -40,7 +39,7 @@ usePlayerStore.subscribe((state) => {
     if (
       currentGen === capturedGen &&
       latest &&
-      (latest.id === targetId || (targetSongId && latest.songId === targetSongId))
+      latest.songId === targetId
     ) {
       if (latest.youtubeUrl !== youtubeUrl) {
         usePlayerStore.setState({
