@@ -385,7 +385,7 @@ export async function getFestivalSets(festivalSlugOrName: string): Promise<{
   };
 }
 
-export async function getTracklist(setId: string): Promise<TrackCue[]> {
+export async function getTracklist(setId: string, hint?: { album?: string; artist?: string }): Promise<TrackCue[]> {
   // 1. Cache check
   const cached = await get<TrackCue[]>('tracklists', setId);
   if (cached && cached.length > 0) {
@@ -404,9 +404,14 @@ export async function getTracklist(setId: string): Promise<TrackCue[]> {
     }
 
     // Secondary resolve endpoint
-    const resolveRes = await authenticatedFetch(`${BASE}/api/tracklist/resolve?album_id=${encodeURIComponent(setId)}`).catch(() => null);
-    if (resolveRes && resolveRes.ok) {
-      const resolveData = await resolveRes.json();
+    let resolveRes = await authenticatedFetch(`${BASE}/api/tracklist/resolve?album_id=${encodeURIComponent(setId)}`).catch(() => null);
+    let resolveData = resolveRes && resolveRes.ok ? await resolveRes.json().catch(() => null) : null;
+    // Same fallback as the Android app: match on album title + artist when the id is not mapped.
+    if (!resolveData?.found && hint?.album) {
+      resolveRes = await authenticatedFetch(`${BASE}/api/tracklist/resolve?album=${encodeURIComponent(hint.album)}&artist=${encodeURIComponent(hint.artist || '')}`).catch(() => null);
+      resolveData = resolveRes && resolveRes.ok ? await resolveRes.json().catch(() => null) : null;
+    }
+    if (resolveData) {
       if (resolveData.found && resolveData.tracklistUrl) {
         const scrapeRes = await authenticatedFetch(`${BASE}/api/scrape/tracklist?url=${encodeURIComponent(resolveData.tracklistUrl)}`).catch(() => null);
         if (scrapeRes && scrapeRes.ok) {

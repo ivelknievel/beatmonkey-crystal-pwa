@@ -65,9 +65,10 @@ export function SetScreen() {
   useEffect(() => {
     let alive = true;
     setTracks(null);
-    getTracklist(id).then(t => { if (alive) setTracks(t); }).catch(() => { if (alive) setTracks([]); });
+    if (!set) return () => { alive = false; };
+    getTracklist(id, { album: set.title, artist: set.artist }).then(t => { if (alive) setTracks(t); }).catch(() => { if (alive) setTracks([]); });
     return () => { alive = false; };
-  }, [id]);
+  }, [id, set?.title, set?.artist]);
 
   const startAt = useMemo(() => {
     try { const v = new URLSearchParams(window.location.search).get('t'); return v === null ? null : parseShareTime(v); } catch { return null; }

@@ -54,7 +54,8 @@ function useDeckTracklist() {
     if (hasTracklist) { setDeckTracklist(currentSetId, 'ready'); return; }
     let alive = true;
     setDeckTracklist(currentSetId, 'loading');
-    getTracklist(currentSetId)
+    const deckSet = usePlayerStore.getState().currentSet;
+    getTracklist(currentSetId, { album: deckSet?.title, artist: deckSet?.artist })
       .then(list => {
         if (!alive) return;
         if (list.length) usePlayerStore.getState().setTracklistForSet(currentSetId, list);
