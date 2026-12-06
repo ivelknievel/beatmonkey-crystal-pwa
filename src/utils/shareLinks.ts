@@ -1,3 +1,7 @@
+declare const __BM_PUBLIC_ORIGIN__: string | undefined;
+// Build-time public origin; production when unset. typeof keeps this safe outside Vite.
+const PUBLIC_ORIGIN = ((typeof __BM_PUBLIC_ORIGIN__ === 'string' && __BM_PUBLIC_ORIGIN__) || 'https://music.cyberspeeze.online').replace(/\/+$/, '');
+
 export function parseShareTime(value: unknown): number {
   if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : 0;
   if (typeof value !== 'string' || !/^\d+$/.test(value)) return 0;
@@ -83,7 +87,7 @@ export function buildYouTubeShareUrl(urlOrVideoId: string, seconds = 0): string 
 export function buildShareUrl(set: { id: string; songId?: string }, seconds = 0): string {
   if (!/^bm_[0-9a-f]{32}$/.test(set.id)) throw new Error('Ongeldige opname-identiteit');
   const time = Number.isFinite(seconds) ? parseShareTime(Math.max(0, Math.floor(seconds))) : 0;
-  return `https://music.cyberspeeze.online/listen/${set.id}?t=${time}`;
+  return `${PUBLIC_ORIGIN}/listen/${set.id}?t=${time}`;
 }
 
 export interface ShareComposerOptions {

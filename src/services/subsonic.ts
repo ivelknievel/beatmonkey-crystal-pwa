@@ -173,7 +173,10 @@ function md5(string: string): string {
 function safeStored(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
 }
-let BASE = safeStored('bm_server') || 'https://music.cyberspeeze.online/rest';
+declare const __BM_PUBLIC_ORIGIN__: string | undefined;
+// Build-time public origin; production when unset. typeof keeps this safe outside Vite.
+const PUBLIC_ORIGIN = ((typeof __BM_PUBLIC_ORIGIN__ === 'string' && __BM_PUBLIC_ORIGIN__) || 'https://music.cyberspeeze.online').replace(/\/+$/, '');
+let BASE = safeStored('bm_server') || `${PUBLIC_ORIGIN}/rest`;
 // Credentials are only activated by the authoritative auth store.
 let _user = '';
 let _pass = '';
