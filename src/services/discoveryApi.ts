@@ -3,7 +3,9 @@ import type { ArtistInfo, FestivalInfo, SetInfo, StageInfo, TrackCue } from '../
 import { get, set, del, TTL, type StoreName } from './cache';
 import { getCoverUrl, getAlbumList, getSearch3 } from './subsonic';
 
-const BASE = 'https://music.cyberspeeze.online';
+declare const __BM_PUBLIC_ORIGIN__: string | undefined;
+// Same origin as the deployed build (go.beatmonkey.online proxies the Core API); production when unset.
+const BASE = ((typeof __BM_PUBLIC_ORIGIN__ === 'string' && __BM_PUBLIC_ORIGIN__) || 'https://music.cyberspeeze.online').replace(/\/+$/, '');
 
 // Curated Fallback Festivals
 const DEFAULT_FESTIVALS: FestivalInfo[] = [

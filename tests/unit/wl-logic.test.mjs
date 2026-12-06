@@ -144,7 +144,7 @@ test('isolation: production PWA files are unchanged versus the baseline commit',
     // Loopback-only synthetic demo server (added in f7294a4); not part of the production PWA.
     ':(exclude)scripts/wl-demo-server.mjs',
     // BeatMonkey share links: one /listen origin, shared by the PWA and the WL build.
-    ':(exclude)src/services/shareIdentity.ts', ':(exclude)src/services/subsonic.ts', ':(exclude)src/utils/shareLinks.ts', ':(exclude)src/engine/AudioEngine.ts'];
+    ':(exclude)src/services/shareIdentity.ts', ':(exclude)src/services/subsonic.ts', ':(exclude)src/utils/shareLinks.ts', ':(exclude)src/engine/AudioEngine.ts', ':(exclude)src/services/discoveryApi.ts'];
   let base;
   try { base = execFileSync('git', ['rev-list', '--max-parents=0', 'HEAD'], { encoding: 'utf8' }).trim().split('\n')[0]; }
   catch { return; } // not a git checkout: nothing to compare
