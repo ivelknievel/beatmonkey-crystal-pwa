@@ -84,7 +84,7 @@ function DevSidePanel() {
 }
 
 export function WlShell() {
-  const isAuthCallback = useRouterState({ select: s => s.location.pathname.replace(/\/$/, '') === wlGoogleCallbackPath });
+  const isAuthCallback = window.location.pathname.replace(/\/$/, '') === wlGoogleCallbackPath;
   useSessionLifecycle(isAuthCallback);
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const isLoading = useAuthStore(s => s.isLoading);
