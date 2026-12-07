@@ -49,7 +49,7 @@ test('shell: sign in, four working tabs, Dig content, no service worker, no prod
   await page.getByRole('radio', { name: 'Midnight Crate' }).click();
   await expect(page.locator('.wl-app')).toHaveAttribute('data-theme', 'midnight-crate');
   await shot(page, info, '05-studio-midnight');
-  await page.getByRole('radio', { name: 'White Label' }).click();
+  await page.getByRole('radio', { name: 'BeatMonkey' }).click();
   await clean(watch, page);
 });
 

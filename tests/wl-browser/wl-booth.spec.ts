@@ -180,6 +180,18 @@ test('booth: overview waveform tap/fine-scrub/keyboard seek, jog wheel, double-t
   await clean(watch, page);
 });
 
+test('booth filters show only All and IDs', async ({ page, context }) => {
+  const watch = await fixtures(context, page);
+  await login(page);
+  await playSet(page, LONG.id, 'fx-song-long');
+  await openBooth(page);
+  const b = booth(page);
+  await b.getByRole('button', { name: 'Open tracklist, 24 tracks' }).click();
+  const sheet = b.getByTestId('wl-booth-sheet');
+  await expect(sheet.getByRole('group', { name: 'Filter tracklist' }).getByRole('button')).toHaveText(['All', 'IDs']);
+  await clean(watch, page);
+});
+
 test('booth: tracklist sheet half/full, select tracks, IDs chip, sync to now, placeholders, Esc order', async ({ page, context }, info) => {
   const watch = await fixtures(context, page);
   await login(page);
