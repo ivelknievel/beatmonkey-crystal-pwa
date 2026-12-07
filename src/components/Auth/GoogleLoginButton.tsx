@@ -4,14 +4,14 @@ import { beginGoogleRequest } from '../../services/authRequest';
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 const REDIRECT_URI = 'https://music.cyberspeeze.online/app/auth/callback';
 
-export function GoogleLoginButton() {
+export function GoogleLoginButton({ redirectUri = REDIRECT_URI }: { redirectUri?: string } = {}) {
   const [error, setError] = useState<string | null>(null);
   const handleGoogleLogin = useCallback(() => {
     try {
       const request = beginGoogleRequest(window.location.pathname + window.location.search + window.location.hash);
       const params = new URLSearchParams({
         client_id: GOOGLE_CLIENT_ID,
-        redirect_uri: REDIRECT_URI,
+        redirect_uri: redirectUri,
         response_type: 'code id_token',
         scope: 'openid email profile',
         state: request.state,
@@ -21,7 +21,7 @@ export function GoogleLoginButton() {
     } catch {
       setError('Inloggen vereist veilige browseropslag. Sta opslag toe en probeer opnieuw.');
     }
-  }, []);
+  }, [redirectUri]);
 
   if (!GOOGLE_CLIENT_ID) return null;
 

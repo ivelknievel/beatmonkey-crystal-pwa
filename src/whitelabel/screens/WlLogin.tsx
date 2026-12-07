@@ -1,12 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useAuthStore } from '../../stores/useAuthStore';
 import apeSeal from '../assets/ape-seal.png';
-
-/**
- * WL-styled sign-in on top of the EXISTING auth store (`loginManual`). Google sign-in
- * is intentionally not offered in the dev scope: its redirect URI is the production
- * auth callback (under the app scope), which this slice must never hand control to.
- */
+import { GoogleLoginButton } from '../../components/Auth/GoogleLoginButton';
+import { wlGoogleCallbackPath, wlGoogleEnabled } from '../googleAuth';
 export function WlLogin() {
   const loginManual = useAuthStore(s => s.loginManual);
   const [username, setUsername] = useState('');
@@ -33,9 +29,10 @@ export function WlLogin() {
         <button type="submit" className="btn-ink login-submit" disabled={busy}>{busy ? 'Connecting…' : 'Sign in'}</button>
         {error && <p role="alert" className="login-error">{error}</p>}
       </form>
+      {wlGoogleEnabled() && <GoogleLoginButton redirectUri={new URL(wlGoogleCallbackPath, window.location.origin).href} />}
       {import.meta.env.BASE_URL === '/wl-dev/' && (<>
       <p className="or">DEV SCOPE</p>
-      <p className="kicker login-note">Google sign-in is disabled in this development slice (its callback belongs to the production app).</p>
+      <p className="kicker login-note">Google sign-in is disabled in this development slice.</p>
       </>)}
     </main>
   );

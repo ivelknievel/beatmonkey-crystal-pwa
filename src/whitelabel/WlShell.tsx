@@ -12,17 +12,19 @@ import { TabBar } from './components/TabBar';
 import { MiniDeck } from './components/MiniDeck';
 import { BoothPlayer } from './components/booth/BoothPlayer';
 import { WlLogin } from './screens/WlLogin';
+import { wlGoogleCallbackPath } from './googleAuth';
 
 /** Same session lifecycle as the production RootLayout (focus/visibility re-check, token expiry). */
-function useSessionLifecycle() {
+function useSessionLifecycle(isAuthCallback: boolean) {
   const { checkSession, token, logout } = useAuthStore();
   useEffect(() => {
+    if (isAuthCallback) return;
     void checkSession();
     const recheck = () => { if (document.visibilityState === 'visible') void checkSession(); };
     window.addEventListener('focus', recheck);
     document.addEventListener('visibilitychange', recheck);
     return () => { window.removeEventListener('focus', recheck); document.removeEventListener('visibilitychange', recheck); };
-  }, [checkSession]);
+  }, [checkSession, isAuthCallback]);
   useEffect(() => {
     if (!token) return;
     const exp = decodeJwt(token)?.exp;
@@ -82,7 +84,8 @@ function DevSidePanel() {
 }
 
 export function WlShell() {
-  useSessionLifecycle();
+  const isAuthCallback = useRouterState({ select: s => s.location.pathname.replace(/\/$/, '') === wlGoogleCallbackPath });
+  useSessionLifecycle(isAuthCallback);
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const isLoading = useAuthStore(s => s.isLoading);
   const isFullscreen = usePlayerStore(s => s.isFullscreen);
@@ -101,7 +104,8 @@ export function WlShell() {
   useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', WL_THEMES[theme].paper); }, [theme]);
 
   let body;
-  if (isLoading) body = <div className="wl-status" role="status">Checking session…</div>;
+  if (isAuthCallback) body = <Outlet />;
+  else if (isLoading) body = <div className="wl-status" role="status">Checking session…</div>;
   else if (!isAuthenticated) body = <WlLogin />;
   else body = (
     <>

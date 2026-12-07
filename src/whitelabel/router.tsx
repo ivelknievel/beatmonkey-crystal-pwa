@@ -6,6 +6,7 @@ import { BagScreen } from './screens/BagScreen';
 import { StudioScreen } from './screens/StudioScreen';
 import { SetScreen } from './screens/SetScreen';
 import { ListenScreen } from './screens/ListenScreen';
+import { WlGoogleCallback } from './screens/WlGoogleCallback';
 
 // Separate route tree for the WL dev slice. Each tab owns its own set-page route so
 // a set opened in Catalogue stays on the Catalogue stack (HANDOFF §4 tab stacks).
@@ -28,8 +29,10 @@ const bagSetRoute = createRoute({ getParentRoute: () => rootRoute, path: '/bag/s
 
 const listenRoute = createRoute({ getParentRoute: () => rootRoute, path: '/set/$id', component: ListenScreen });
 
+const googleCallbackRoute = createRoute({ getParentRoute: () => rootRoute, path: '/auth/callback', component: WlGoogleCallback });
+
 const routeTree = rootRoute.addChildren([
-  indexRoute, listenRoute, digRoute, catalogueRoute, bagRoute, studioRoute, digSetRoute, catalogueSetRoute, bagSetRoute,
+  indexRoute, googleCallbackRoute, listenRoute, digRoute, catalogueRoute, bagRoute, studioRoute, digSetRoute, catalogueSetRoute, bagSetRoute,
 ]);
 
 export function createWlRouter() {
