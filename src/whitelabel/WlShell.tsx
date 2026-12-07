@@ -125,7 +125,7 @@ export function WlShell() {
 
   return (
     <div className="wl-stage">
-      <DevSidePanel />
+      {import.meta.env.BASE_URL === '/wl-dev/' && <DevSidePanel />}
       <div className="wl-app" data-theme={theme} style={vars as React.CSSProperties}>
         {body}
       </div>
