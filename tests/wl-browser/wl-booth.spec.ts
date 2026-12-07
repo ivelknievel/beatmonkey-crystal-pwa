@@ -217,8 +217,7 @@ test('booth: tracklist sheet half/full, select tracks, IDs chip, sync to now, pl
   await sheet.getByRole('button', { name: /^Play from 4:35: track 12, ID – ID$/ }).click();
   await near(page, 275);
   await expect(b.getByTestId('wl-booth-now')).toContainText('ID – ID');
-  await sheet.getByRole('button', { name: 'My cues', exact: true }).click();
-  await expect(sheet.getByRole('note')).toContainText('Hot cues are not wired in the web booth yet.');
+  await expect(sheet.getByRole('group', { name: 'Filter tracklist' }).getByRole('button')).toHaveText(['All', 'IDs']);
   await sheet.getByRole('button', { name: 'All', exact: true }).click();
 
   await page.keyboard.press('Escape'); // closes the sheet first …

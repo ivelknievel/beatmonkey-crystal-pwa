@@ -8,7 +8,7 @@ import { PlaceholderNote } from '../Placeholder';
 import { IconDown, IconUp, IconX } from '../icons';
 import { OverviewWaveform } from './OverviewWaveform';
 
-type Filter = 'all' | 'ids' | 'cues';
+type Filter = 'all' | 'ids';
 
 interface Props {
   state: SheetState;
@@ -87,7 +87,7 @@ export function BoothTracklistSheet({ state, onState, set, tracks, listState, sp
         <OverviewWaveform seed={set.id} duration={duration} spans={spans} pos={pos} mini />
         <div className="tbar">
           <div className="chips" role="group" aria-label="Filter tracklist">
-            {([['all', 'All'], ['ids', 'IDs'], ['cues', 'My cues']] as const).map(([k, l]) => (
+            {([['all', 'All'], ['ids', 'IDs']] as const).map(([k, l]) => (
               <button key={k} type="button" className={`chip sm ${filter === k ? 'on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
             ))}
           </div>
@@ -98,16 +98,12 @@ export function BoothTracklistSheet({ state, onState, set, tracks, listState, sp
         </div>
       </div>
       <div className="body" ref={bodyRef} onScroll={checkSync}>
-        {filter === 'cues' ? (
-          <PlaceholderNote title="Hot cues are not wired in the web booth yet.">
-            Saving and listing cues needs the existing pins API (<code>POST/GET /pins</code>), which the web player does not call yet. Nothing is stored.
-          </PlaceholderNote>
-        ) : listState === 'loading' || listState === 'idle' ? (
+        {listState === 'loading' || listState === 'idle' ? (
           <div className="loader" role="status"><span className="bars"><i /><i /><i /></span>LOOKING UP THE TRACKLIST…</div>
         ) : tracks.length === 0 ? (
           <div className="empty" data-testid="wl-booth-no-tracklist">
             <div className="big">no tracklist yet</div>
-            No cue points were found for this set, so previous/next track and the track rings are unavailable.
+            No track timestamps were found for this set, so previous/next track and the track rings are unavailable.
             <PlaceholderNote title="Add tracklist is not wired.">Submitting a 1001Tracklists link from the web booth has no client contract yet.</PlaceholderNote>
           </div>
         ) : view.tracks.length === 0 ? (
@@ -116,11 +112,11 @@ export function BoothTracklistSheet({ state, onState, set, tracks, listState, sp
           <TrackList set={set} tracks={view.tracks} numbers={view.numbers} currentIndex={view.current} onPlayFrom={onPlayFrom}
             showHint={false} label={`Booth tracklist, ${view.tracks.length} of ${tracks.length} tracks`} />
         )}
-        {spans.length < tracks.length && tracks.length > 0 && filter !== 'cues' && (
+        {spans.length < tracks.length && tracks.length > 0 && (
           <p className="kicker sheet-foot">{tracks.length - spans.length} track(s) without a timestamp are not reachable with previous/next.</p>
         )}
       </div>
-      {showSync && filter !== 'cues' && (
+      {showSync && (
         <button type="button" className="sync on" onClick={() => scrollToCurrent(true)}>↓ Sync to now</button>
       )}
     </section>

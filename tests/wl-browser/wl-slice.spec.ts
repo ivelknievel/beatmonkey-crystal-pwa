@@ -37,9 +37,12 @@ test('shell: sign in, four working tabs, Dig content, no service worker, no prod
   await tab(page, 'Record bag').click();
   await expect(page.getByRole('heading', { name: 'Record bag' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Fixture DJ 04/ })).toBeVisible();
-  await page.getByRole('tab', { name: 'Hot cues' }).click();
-  await expect(page.getByRole('note')).toContainText('Hot cues are not wired');
-  await shot(page, info, '04-record-bag-placeholder');
+  await expect(page.getByRole('tablist', { name: 'Record bag sections' }).getByRole('tab')).toHaveText(['Sets', 'Offline']);
+  await page.getByRole('tab', { name: 'Offline', exact: true }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Offline' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Sets', exact: true }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Sets' })).toBeVisible();
+  await shot(page, info, '04-record-bag');
 
   await tab(page, 'Studio').click();
   await expect(page.getByTestId('wl-sw-status')).toHaveText('off · none registered');

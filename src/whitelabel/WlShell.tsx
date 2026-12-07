@@ -76,7 +76,7 @@ function DevSidePanel() {
       <h2>Real in this slice</h2>
       <p>Shell, 4 tabs with remembered stacks, Dig crate on the existing recent-sets feed, festivals & DJs, catalogue filter/sort, record-bag sets (Subsonic stars), set page + tracklist with swipe & menu, mini deck and WL booth (platter jog, synthesised overview waveform, in-set prev/next, undo, tracklist sheet) on the existing player store.</p>
       <h2>Placeholder / not wired</h2>
-      <p>Spotlight feed, hot cues, offline, catalogue paging, notifications; in the booth: cast, visualiser, identify, artist bio, add tracklist.</p>
+      <p>Spotlight feed, offline, catalogue paging, notifications; in the booth: cast, visualiser, identify, artist bio, add tracklist.</p>
       <h2>Isolation</h2>
       <p>No service worker, no manifest, own scope. Never touches <code>/app/</code> caches.</p>
     </aside>

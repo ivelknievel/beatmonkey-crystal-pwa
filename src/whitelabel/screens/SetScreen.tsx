@@ -140,7 +140,7 @@ export function SetScreen() {
       </div>
       <div className="tabs" role="presentation"><span className="tab-on">Tracklist ({list?.length ?? 0})</span></div>
       {list === null && <div className="loader" role="status"><span className="bars"><i /><i /><i /></span>LOOKING UP THE TRACKLIST…</div>}
-      {list && list.length === 0 && <div className="empty"><div className="big">no tracklist yet</div>No cue points were found for this set.</div>}
+      {list && list.length === 0 && <div className="empty"><div className="big">no tracklist yet</div>No track timestamps were found for this set.</div>}
       {list && list.length > 0 && <TrackList set={set} tracks={list} currentIndex={currentIndex} onPlayFrom={playFrom} />}
     </div>
   );
