@@ -228,6 +228,9 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .seg button { flex: 1; height: 40px; font: 700 12px var(--f-mono); text-transform: uppercase; letter-spacing: 1px; text-align: center; }
 .wl-app .seg button.on { background: var(--wl-ink); color: var(--wl-on-ink); }
 .wl-app .catmeta { display: flex; align-items: center; justify-content: space-between; padding: 0 18px 4px; }
+.wl-app .cat-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 18px 8px; padding: 8px 12px; border-radius: 8px; border: 1.5px solid var(--wl-ink); background: var(--wl-paper2); font-size: 12px; }
+.wl-app .cat-foot { padding: 14px 18px 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.wl-app .cat-more { width: 100%; max-width: 280px; }
 .wl-app .cathead { display: grid; grid-template-columns: 44px 1fr 58px; gap: 8px; padding: 8px 18px; font: 700 9.5px var(--f-mono); letter-spacing: 1.2px; color: var(--wl-ink3); border-bottom: 1.5px solid var(--wl-ink); }
 .wl-app .cathead span:last-child { text-align: right; }
 .wl-app ul.rows, .wl-app ol.tl { list-style: none; margin: 0; padding: 0; }

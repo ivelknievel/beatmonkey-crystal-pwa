@@ -306,14 +306,16 @@ test('booth: set without tracklist, no artwork — explicit empty states and pla
   const toast = page.locator('.toast.on');
   await b.getByRole('button', { name: /^Cast/ }).click();
   await expect(toast).toContainText('PLACEHOLDER · Cast / Sonos output is not available');
-  await b.getByRole('button', { name: /^Visualiser/ }).click();
-  await expect(toast).toContainText('PLACEHOLDER · The projectM visualiser is not wired');
+  await b.getByRole('button', { name: 'Open audio visualiser' }).click();
+  await expect(b.getByTestId('wl-booth-viz')).toBeVisible();
+  await b.getByRole('button', { name: 'Close visualiser' }).click();
+  await expect(b.getByTestId('wl-booth-viz')).toHaveCount(0);
   await b.getByRole('button', { name: 'Add to record bag' }).click();
   await expect(b.getByRole('button', { name: 'In your record bag' })).toHaveAttribute('aria-pressed', 'true');
 
   await b.getByRole('button', { name: 'More options' }).click();
   const menu = page.getByRole('dialog', { name: 'Fixture DJ 02', exact: true });
-  await expect(menu.getByRole('button', { name: /Artist biography/ })).toBeDisabled();
+  await expect(menu.getByRole('button', { name: /Artist biography/ })).toBeEnabled();
   // Layout guard: an open action sheet overlays the booth and never reflows it.
   await menu.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   const sheetBox = (await menu.boundingBox())!;

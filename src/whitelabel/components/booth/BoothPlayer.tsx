@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AudioEngine } from '../../../engine/AudioEngine';
 import { usePlayerStore } from '../../../stores/playerStore';
 import { shareRecording } from '../../lib/shareRecording';
 import type { TrackCue } from '../../../types';
@@ -8,17 +9,110 @@ import {
 } from '../../lib/boothLogic';
 import { extractFestivalName, formatDeckTime, isIdTrack } from '../../lib/wlLogic';
 import { vinylColor } from '../../lib/vinylColor';
-import { useKnownFestivalNames, useWlSets } from '../../data/library';
+import { useKnownFestivalNames, useWlCatalogueSets } from '../../data/library';
 import { useWlUiStore } from '../../state/wlUiStore';
 import { useWlNavigate, useWlPathname } from '../../state/nav';
 import { labelBackground, useArtworkOk } from '../Sleeve';
 import { ActionSheet } from '../ActionSheet';
-import { IconDown, IconList, IconMore, IconPause, IconPlay, IconShare } from '../icons';
+import { IconDown, IconList, IconMore, IconPause, IconPlay, IconShare, IconX } from '../icons';
 import { TurntablePlatter } from './TurntablePlatter';
 import { OverviewWaveform } from './OverviewWaveform';
 import { BoothTracklistSheet } from './BoothTracklistSheet';
+import { ArtistBioSheet } from './ArtistBioSheet';
 import { readPlayhead, usePlayhead } from './playhead';
 import './booth.css';
+
+interface VizOverlayProps {
+  set: { artist: string; title: string };
+  isPlaying: boolean;
+  pos: number;
+  duration: number;
+  currentTrackLabel: string;
+  onTogglePlay: () => void;
+  onSeekDelta: (deltaSec: number) => void;
+  onClose: () => void;
+  onRetry?: () => void;
+}
+
+function BoothVisualizerFallback({
+  set,
+  isPlaying,
+  pos,
+  duration,
+  currentTrackLabel,
+  onTogglePlay,
+  onSeekDelta,
+  onClose,
+  onRetry,
+}: VizOverlayProps) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { closeRef.current?.focus(); }, []);
+  return (
+    <div
+      className="viz-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Visualiser unavailable: ${set.artist}`}
+      data-testid="wl-booth-viz"
+      data-renderer="fallback"
+      data-state="error"
+    >
+      <div className="viz-head">
+        <div className="viz-meta">
+          <div className="k">AUDIO VISUALISER</div>
+          <div className="v">{currentTrackLabel || `${set.artist} – ${set.title}`}</div>
+        </div>
+        <button type="button" ref={closeRef} className="iconbtn" aria-label="Close visualiser" onClick={onClose}>
+          <IconX />
+        </button>
+      </div>
+      <div className="viz-stage">
+        <div className="viz-notice" role="alert" data-testid="wl-viz-notice">
+          <p>Could not load the visualiser module. Audio playback is unaffected.</p>
+          {onRetry && (
+            <button type="button" className="btn-ink" onClick={onRetry}>
+              Retry visualiser
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="viz-status" role="status" aria-live="polite" data-testid="wl-viz-status">
+        <span>VISUALISER UNAVAILABLE · AUDIO UNAFFECTED</span>
+        <span className="viz-time">{formatDeckTime(pos)} / {formatDeckTime(duration)}</span>
+      </div>
+      <div className="viz-controls">
+        <button type="button" className="sk" aria-label={`Back ${BOOTH_SKIP_BACK_SEC} seconds`} onClick={() => onSeekDelta(-BOOTH_SKIP_BACK_SEC)}>
+          −{BOOTH_SKIP_BACK_SEC}
+        </button>
+        <button type="button" className="pp" aria-label={isPlaying ? 'Pause' : 'Play'} onClick={onTogglePlay}>
+          {isPlaying ? <IconPause /> : <IconPlay />}
+        </button>
+        <button type="button" className="sk" aria-label={`Forward ${BOOTH_SKIP_FWD_SEC} seconds`} onClick={() => onSeekDelta(BOOTH_SKIP_FWD_SEC)}>
+          +{BOOTH_SKIP_FWD_SEC}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+class VizErrorBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  render() { return this.state.hasError ? this.props.fallback : this.props.children; }
+}
+
+function loadLazyBoothVisualizer() {
+  return lazy(() =>
+    import('./BoothVisualizer').catch(() => ({
+      default: BoothVisualizerFallback,
+    })),
+  );
+}
+
+const InitialBoothVisualizer = loadLazyBoothVisualizer();
 
 const IconPrev = () => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>;
 const IconNext = () => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>;
@@ -45,17 +139,27 @@ export function BoothPlayer() {
   const go = useWlNavigate();
   const pathname = useWlPathname();
   const known = useKnownFestivalNames();
-  const sets = useWlSets();
+  const sets = useWlCatalogueSets();
   const artworkOk = useArtworkOk(set?.coverArt);
   const { pos: livePos, duration: rawDuration } = usePlayhead(!!set);
   const [jogPos, setJogPos] = useState<number | null>(null);
   const [sheet, setSheet] = useState<SheetState>('closed');
   const [menu, setMenu] = useState(false);
+  const [vizOpen, setVizOpen] = useState(false);
+  const [vizKey, setVizKey] = useState(0);
+  const [VizComponent, setVizComponent] = useState(() => InitialBoothVisualizer);
+  const [bioOpen, setBioOpen] = useState(false);
   const [undo, setUndo] = useState<{ t: number; key: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const vizBtnRef = useRef<HTMLButtonElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<SheetState>('closed');
+  const vizOpenRef = useRef(false);
+  const bioOpenRef = useRef(false);
   useEffect(() => { sheetRef.current = sheet; }, [sheet]);
+  useEffect(() => { vizOpenRef.current = vizOpen; }, [vizOpen]);
+  useEffect(() => { bioOpenRef.current = bioOpen; }, [bioOpen]);
 
   const tracks: TrackCue[] = useMemo(() => set?.tracklist ?? [], [set?.tracklist]);
   const listState = set?.tracklist?.length ? 'ready' : deckList.setId === set?.id ? deckList.state : 'loading';
@@ -83,24 +187,44 @@ export function BoothPlayer() {
   }, [duration]);
 
   const close = useCallback(() => {
+    setVizOpen(false);
+    setBioOpen(false);
     setSheet('closed');
     setFullscreen(false);
     // MiniDeck re-mounts after close: hand focus back to it.
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.wl-app .deck .deck-open')?.focus());
   }, [setFullscreen]);
 
-  // Focus in on open; Esc closes the sheet first, then the booth (Android BackHandler order).
+  const closeViz = useCallback(() => {
+    setVizOpen(false);
+    requestAnimationFrame(() => vizBtnRef.current?.focus());
+  }, []);
+
+  const retryViz = useCallback(() => {
+    setVizComponent(() => loadLazyBoothVisualizer());
+    setVizKey(k => k + 1);
+  }, []);
+
+  const closeBio = useCallback(() => {
+    setBioOpen(false);
+    requestAnimationFrame(() => moreBtnRef.current?.focus());
+  }, []);
+
+  // Focus in on open; Esc closes visualiser/bio/sheet first, then the booth (Android BackHandler order).
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (rootRef.current?.querySelector('.sheet[role="dialog"]')) return; // an action sheet handles its own Esc
       e.preventDefault();
-      if (sheetRef.current !== 'closed') setSheet('closed'); else close();
+      if (vizOpenRef.current) closeViz();
+      else if (bioOpenRef.current) closeBio();
+      else if (sheetRef.current !== 'closed') setSheet('closed');
+      else close();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [close]);
+  }, [close, closeViz, closeBio]);
 
   if (!set) return null;
 
@@ -176,7 +300,7 @@ export function BoothPlayer() {
           <div className="v">{ctx}</div>
         </button>
         <button type="button" className="iconbtn" aria-label="Cast (not available in the web booth)" onClick={() => placeholder('Cast / Sonos output is not available in the web booth')}><IconCast /></button>
-        <button type="button" className="iconbtn" aria-label="More options" aria-haspopup="dialog" onClick={() => setMenu(true)}><IconMore /></button>
+        <button type="button" ref={moreBtnRef} className="iconbtn" aria-label="More options" aria-haspopup="dialog" onClick={() => setMenu(true)}><IconMore /></button>
       </div>
       {nowTrack}
       {error && <div className="booth-error" role="alert">{error}</div>}
@@ -212,7 +336,21 @@ export function BoothPlayer() {
         <button type="button" aria-label="Next track in set" disabled={next === null} onClick={() => next !== null && jump(next)}><IconNext /></button>
       </div>
       <div className="cuebar">
-        <button type="button" className="sqbtn" aria-label="Visualiser (not wired in the web booth)" onClick={() => placeholder('The projectM visualiser is not wired in the web booth')}><IconViz /></button>
+        <button
+          type="button"
+          ref={vizBtnRef}
+          className={`sqbtn ${vizOpen ? 'on' : ''}`}
+          aria-label="Open audio visualiser"
+          aria-pressed={vizOpen}
+          onClick={() => {
+            // Never attach MediaElementAudioSourceNode here before origin/CORS + WebGL2 verification;
+            // only resume an already-attached graph synchronously inside the user gesture.
+            if (AudioEngine.hasAudioGraph()) void AudioEngine.resumeAudioContext();
+            setVizOpen(true);
+          }}
+        >
+          <IconViz />
+        </button>
         <button type="button" className="listbig" aria-label={tracks.length ? `Open tracklist, ${tracks.length} tracks` : 'Open tracklist (none yet)'} onClick={() => setSheet('half')}>
           <IconList /> {tracks.length ? `TRACKLIST · ${tracks.length}` : 'TRACKLIST +'}
         </button>
@@ -227,9 +365,62 @@ export function BoothPlayer() {
           { label: 'Open set sleeve', icon: <IconList width={22} height={22} />, onSelect: openSetPage },
           { label: `Share from ${formatDeckTime(readPlayhead())}`, hint: 'Same share link format as the existing app', icon: <IconShare width={22} height={22} />, onSelect: () => void share(true) },
           { label: 'Share from the start', icon: <IconShare width={22} height={22} />, onSelect: () => void share(false) },
-          { label: 'Artist biography', hint: 'PLACEHOLDER · not wired in the web booth', disabled: true, onSelect: () => {} },
+          { label: 'Artist biography', hint: `About ${set.artist}`, onSelect: () => setBioOpen(true) },
         ]} />
       )}
+      {bioOpen && <ArtistBioSheet artistName={set.artist} onClose={closeBio} />}
+      {vizOpen && (() => {
+        const vizTrackLabel = currentTrack
+          ? (isId ? 'ID – ID' : `${currentTrack.artist ? `${currentTrack.artist} – ` : ''}${currentTrack.title}`)
+          : `${set.artist} – ${set.title}`;
+        const vizFallback = (
+          <BoothVisualizerFallback
+            set={set}
+            isPlaying={isPlaying}
+            pos={pos}
+            duration={duration}
+            currentTrackLabel={vizTrackLabel}
+            onTogglePlay={togglePlay}
+            onSeekDelta={d => jump(readPlayhead() + d)}
+            onClose={closeViz}
+            onRetry={retryViz}
+          />
+        );
+        return (
+          <VizErrorBoundary key={vizKey} fallback={vizFallback}>
+            <Suspense
+              fallback={(
+                <div className="viz-overlay" role="dialog" aria-modal="true" aria-label="Loading visualiser" data-testid="wl-booth-viz" data-state="checking">
+                  <div className="viz-head">
+                    <div className="viz-meta">
+                      <div className="k">AUDIO VISUALISER</div>
+                      <div className="v">{vizTrackLabel}</div>
+                    </div>
+                    <button type="button" className="iconbtn" aria-label="Close visualiser" onClick={closeViz}>
+                      <IconX />
+                    </button>
+                  </div>
+                  <div className="viz-stage">
+                    <div className="viz-notice" role="status">Loading visualiser…</div>
+                  </div>
+                </div>
+              )}
+            >
+              <VizComponent
+                set={set}
+                isPlaying={isPlaying}
+                pos={pos}
+                duration={duration}
+                currentTrackLabel={vizTrackLabel}
+                onTogglePlay={togglePlay}
+                onSeekDelta={d => jump(readPlayhead() + d)}
+                onClose={closeViz}
+                onRetry={retryViz}
+              />
+            </Suspense>
+          </VizErrorBoundary>
+        );
+      })()}
       <span className="sr-only" aria-live="polite">{loading ? 'Loading set…' : ''}</span>
     </div>
   );

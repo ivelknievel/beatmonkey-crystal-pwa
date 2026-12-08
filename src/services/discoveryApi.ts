@@ -684,3 +684,109 @@ export async function getDJDetail(djIdOrName: string): Promise<{ artist: ArtistI
 
   return { artist, sets };
 }
+
+/**
+ * Validated read-only artist biography profile from `GET /api/discover/dj/{dj_name}`.
+ * Matches backend/beatmonkey-core/app/main.py (`discover_dj_by_name`, refresh=False).
+ */
+export interface ArtistBioProfile {
+  djName: string;
+  realName: string;
+  bio: string;
+  imageUrl: string;
+  logoUrl: string;
+  genres: string[];
+  knownEvents: string[];
+  festivalHistory: string[];
+  livesetCount: number;
+}
+
+function splitCsvUnique(value: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of value.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+function safeImageUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/')) {
+    return trimmed;
+  }
+  return '';
+}
+
+function optionalStringField(obj: Record<string, unknown>, key: string): string | null {
+  const v = obj[key];
+  if (v === undefined || v === null) return '';
+  return typeof v === 'string' ? v.trim() : null;
+}
+
+export function parseArtistBioResponse(raw: unknown, fallbackName: string): ArtistBioProfile | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  // Require at least one canonical key from GET /api/discover/dj/{dj_name}
+  if (!('dj_name' in obj || 'bio' in obj || 'genres' in obj || 'livesets' in obj)) return null;
+
+  const djName = optionalStringField(obj, 'dj_name');
+  const realName = optionalStringField(obj, 'real_name');
+  const bio = optionalStringField(obj, 'bio');
+  const imageUrl = optionalStringField(obj, 'image_url');
+  const logoUrl = optionalStringField(obj, 'logo_url');
+  const genresRaw = optionalStringField(obj, 'genres');
+  const additionalGenresRaw = optionalStringField(obj, 'additional_genres');
+  const knownEventsRaw = optionalStringField(obj, 'known_events');
+  const festivalHistoryRaw = optionalStringField(obj, 'festival_history');
+
+  if (
+    djName === null || realName === null || bio === null || imageUrl === null ||
+    logoUrl === null || genresRaw === null || additionalGenresRaw === null ||
+    knownEventsRaw === null || festivalHistoryRaw === null
+  ) {
+    return null;
+  }
+  if ('livesets' in obj && obj.livesets !== undefined && obj.livesets !== null && !Array.isArray(obj.livesets)) {
+    return null;
+  }
+
+  const genres = splitCsvUnique([genresRaw, additionalGenresRaw].filter(Boolean).join(','));
+  const knownEvents = splitCsvUnique(knownEventsRaw);
+  const festivalHistory = splitCsvUnique(festivalHistoryRaw);
+
+  return {
+    djName: djName || fallbackName,
+    realName,
+    bio,
+    imageUrl: safeImageUrl(imageUrl),
+    logoUrl: safeImageUrl(logoUrl),
+    genres,
+    knownEvents,
+    festivalHistory,
+    livesetCount: Array.isArray(obj.livesets) ? obj.livesets.length : 0,
+  };
+}
+
+/**
+ * Read-only artist biography lookup via `GET /api/discover/dj/{dj_name}` (never passes refresh=true).
+ */
+export async function getArtistBio(djName: string, signal?: AbortSignal): Promise<ArtistBioProfile> {
+  const trimmed = djName.trim();
+  if (!trimmed) throw new Error('Missing artist name');
+  const generation = discoveryGeneration;
+  const res = await authenticatedFetch(`${BASE}/api/discover/dj/${encodeURIComponent(trimmed)}`, { signal });
+  if (generation !== discoveryGeneration) throw new Error('Account changed');
+  if (!res.ok) throw new Error(`Artist biography unavailable (${res.status})`);
+  const data = await res.json();
+  if (generation !== discoveryGeneration) throw new Error('Account changed');
+  const parsed = parseArtistBioResponse(data, trimmed);
+  if (!parsed) throw new Error('Invalid artist biography response');
+  return parsed;
+}

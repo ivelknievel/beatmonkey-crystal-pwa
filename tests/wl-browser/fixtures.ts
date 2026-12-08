@@ -53,6 +53,33 @@ export const LONG_TRACKS = Array.from({ length: 24 }, (_, i) => (i % 6 === 5
   ? { title: 'ID', artist: 'ID', timeSec: i * 25 }
   : { title: `Long Fixture Tune ${String(i + 1).padStart(2, '0')}`, artist: `Fixture Artist L${i + 1}`, timeSec: i * 25 }));
 
+// Second page of synthetic albums (returned for getAlbumList2 offset=20).
+export const EXTRA_ALBUMS = Array.from({ length: 12 }, (_, i) => {
+  const num = 21 + i;
+  const n = String(num).padStart(2, '0');
+  const fest = i % 3 === 0 ? null : FESTIVALS[i % FESTIVALS.length];
+  return {
+    id: `fx-album-${n}`,
+    name: fest ? `Fixture DJ ${n} @ ${fest} 2026` : `Fixture DJ ${n} – Late Session ${n}`,
+    artist: `Fixture DJ ${n}`,
+    duration: 2400 + i * 500,
+    year: 2026,
+    coverArt: `fx-album-${n}`,
+    song: [{ id: `fx-song-${n}`, albumId: `fx-album-${n}`, title: `Fixture set ${n}`, duration: 2400 + i * 500 }],
+  };
+});
+
+// Server-only search album (not in page 1 or page 2 of getAlbumList2; reachable via search3).
+export const SEARCH_ONLY_ALBUM = {
+  id: 'fx-album-search-99',
+  name: 'Fixture Vault Artist @ Dekmantel 2026',
+  artist: 'Fixture Vault Artist',
+  duration: 2700,
+  year: 2026,
+  coverArt: 'fx-album-01',
+  song: [{ id: 'fx-song-search-99', albumId: 'fx-album-search-99', title: 'Fixture Vault Set', duration: 2700 }],
+};
+
 function silentWav(seconds: number) {
   const rate = 8000, bytes = seconds * rate; // 8-bit mono
   const data = Buffer.alloc(44 + bytes, 128);
@@ -62,14 +89,40 @@ function silentWav(seconds: number) {
   data.writeUInt16LE(8, 34); data.write('data', 36); data.writeUInt32LE(bytes, 40);
   return data;
 }
+function toneWav(seconds: number) {
+  const rate = 8000, bytes = seconds * rate; // 8-bit unsigned mono PCM
+  const data = Buffer.alloc(44 + bytes);
+  data.write('RIFF', 0); data.writeUInt32LE(36 + bytes, 4); data.write('WAVEfmt ', 8);
+  data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22);
+  data.writeUInt32LE(rate, 24); data.writeUInt32LE(rate, 28); data.writeUInt16LE(1, 32);
+  data.writeUInt16LE(8, 34); data.write('data', 36); data.writeUInt32LE(bytes, 40);
+  for (let i = 0; i < bytes; i++) {
+    const t = i / rate;
+    // Audible multi-band synthetic groove (bass + mid + treble) so analyser RMS and Butterchurn beat/wave buffers respond strongly.
+    const beat = 0.65 + 0.35 * Math.sin(2 * Math.PI * 2.06 * t);
+    const sample = beat * (0.45 * Math.sin(2 * Math.PI * 110 * t) + 0.35 * Math.sin(2 * Math.PI * 260 * t) + 0.2 * Math.sin(2 * Math.PI * 520 * t));
+    data[44 + i] = Math.max(0, Math.min(255, Math.round(128 + sample * 105)));
+  }
+  return data;
+}
 const wav = silentWav(600);
+const tone = toneWav(300);
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 function fixtureArt(id: string) {
   const hue = (parseInt(id.slice(-2), 10) * 47) % 360;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="hsl(${hue} 70% 45%)"/><circle cx="210" cy="90" r="80" fill="hsl(${(hue + 140) % 360} 80% 60%)"/><text x="290" y="60" text-anchor="end" font-family="monospace" font-size="14" fill="#fff">SYNTHETIC ART</text></svg>`;
 }
 
-export interface Watch { leaks: string[]; external: string[]; appScope: string[]; pageErrors: string[]; consoleErrors: string[] }
+export interface Watch {
+  leaks: string[];
+  external: string[];
+  appScope: string[];
+  pageErrors: string[];
+  consoleErrors: string[];
+  bioRequests: string[];
+  searchRequests: string[];
+  albumListRequests: string[];
+}
 
 export interface FixtureOptions {
   /** Synthetic saved play-queue position (seconds) for the restored set (defaults to PLAY). */
@@ -78,12 +131,33 @@ export interface FixtureOptions {
   restoreSetId?: string;
   /** 'error': every tracklist endpoint answers 500 (the existing service then reports no tracklist). */
   tracklist?: 'ok' | 'error';
+  /** Serve audible sine-wave WAV instead of silent WAV (for real WebAudio analyser tests). */
+  toneAudio?: boolean;
+  /** Route Subsonic `/rest/*` on the same origin (`http://127.0.0.1:4185/rest`), matching deployed Go (`go.beatmonkey.online`). */
+  sameOriginAudio?: boolean;
+  /** Simulate HEAD 405 on `/rest/stream.view` to verify `GET Range: bytes=0-0` probe fallback. */
+  streamHead405?: boolean;
+  /** Simulate an unverified cross-origin redirect on `/rest/stream.view` probe. */
+  streamHeadRedirectCrossOrigin?: boolean;
+  /** Control GET /api/discover/dj/:djName response mode. */
+  artistBio?: 'ok' | 'empty' | 'error' | 'malformed';
+  /** Fail getAlbumList2 when offset > 0. */
+  page2Error?: boolean;
+  /** Fail search3 requests with 500. */
+  searchError?: boolean;
+  /** Fail search3 requests when albumOffset > 0 (page 2+ pagination error). */
+  searchPage2Error?: boolean;
+  /** Artificial delay in ms keyed by lower-cased search3 query (for stale-response tests). */
+  searchDelayByQuery?: Record<string, number>;
   /** Console errors that a specific test deliberately provokes (e.g. the 500s above). */
   allowConsole?: RegExp[];
 }
 
 export async function fixtures(context: BrowserContext, page: Page, options: FixtureOptions = {}): Promise<Watch> {
-  const watch: Watch = { leaks: [], external: [], appScope: [], pageErrors: [], consoleErrors: [] };
+  const watch: Watch = {
+    leaks: [], external: [], appScope: [], pageErrors: [], consoleErrors: [],
+    bioRequests: [], searchRequests: [], albumListRequests: [],
+  };
   page.on('response', r => {
     const u = new URL(r.url());
     if (u.hostname === PROD_HOST && r.headers()['x-fixture'] !== '1') watch.leaks.push(r.url());
@@ -98,7 +172,10 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
     if (options.allowConsole?.some(re => re.test(`${m.text()} @ ${where}`))) return;
     watch.consoleErrors.push(`${m.text()} @ ${where}`);
   });
-  await context.addInitScript(() => {
+  await context.addInitScript(({ sameOriginAudio }) => {
+    if (sameOriginAudio) {
+      try { localStorage.setItem('bm_server', `${window.location.origin}/rest`); } catch {}
+    }
     const Original = window.Audio;
     const Wrapped = function (...args: ConstructorParameters<typeof Audio>) {
       const a = new Original(...args); (window as any).__fixtureAudio = a; return a;
@@ -107,30 +184,83 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
     window.Audio = Wrapped as typeof Audio;
     (window as any).__opened = [];
     (window as any).__shared = [];
+    (window as any).__mediaSourceCount = 0;
+    (window as any).__audioContextCount = 0;
+    (window as any).__newFunctionCount = 0;
+    const OrigFunction = window.Function;
+    const WrappedFunction = new Proxy(OrigFunction, {
+      construct(target, args, newTarget) {
+        (window as any).__newFunctionCount += 1;
+        return Reflect.construct(target, args, newTarget);
+      },
+      apply(target, thisArg, args) {
+        (window as any).__newFunctionCount += 1;
+        return Reflect.apply(target, thisArg, args);
+      },
+    });
+    window.Function = WrappedFunction;
+    const OrigCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (OrigCtx && OrigCtx.prototype?.createMediaElementSource) {
+      const origCreate = OrigCtx.prototype.createMediaElementSource;
+      OrigCtx.prototype.createMediaElementSource = function (...args: [HTMLMediaElement]) {
+        (window as any).__mediaSourceCount += 1;
+        return origCreate.apply(this, args);
+      };
+      const WrappedCtx = new Proxy(OrigCtx, {
+        construct(target, args, newTarget) {
+          (window as any).__audioContextCount += 1;
+          return Reflect.construct(target, args, newTarget);
+        },
+      });
+      window.AudioContext = WrappedCtx;
+    }
     window.open = ((url?: string | URL) => { (window as any).__opened.push(String(url)); return null; }) as typeof window.open;
     Object.defineProperty(navigator, 'share', { configurable: true, value: async (data: ShareData) => { (window as any).__shared.push(data); } });
-  });
+  }, { sameOriginAudio: Boolean(options.sameOriginAudio) });
   await context.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
-    if (url.hostname === '127.0.0.1') {
+    const isSameOriginRest = options.sameOriginAudio && url.hostname === '127.0.0.1' && url.pathname.startsWith('/rest/');
+    if (url.hostname === '127.0.0.1' && !isSameOriginRest) {
       if (url.pathname.startsWith('/app/')) { watch.appScope.push(url.pathname); await route.abort(); return; }
       if (url.pathname.startsWith('/api/')) { await route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"local fixture: not served"}' }); return; }
       await route.continue(); return;
     }
-    if (url.hostname !== PROD_HOST) { watch.external.push(req.url()); await route.abort(); return; }
-    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Cache-Control': 'no-store', 'x-fixture': '1' };
+    if (!isSameOriginRest && url.hostname !== PROD_HOST) {
+      if (options.streamHeadRedirectCrossOrigin && url.hostname === 'unverified-cdn.invalid') {
+        await route.fulfill({ status: 200, headers: { 'Cache-Control': 'no-store' }, contentType: 'audio/wav', body: Buffer.alloc(0) });
+        return;
+      }
+      watch.external.push(req.url()); await route.abort(); return;
+    }
+    const headers = isSameOriginRest
+      ? { 'Cache-Control': 'no-store', 'x-fixture': '1' }
+      : { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Cache-Control': 'no-store', 'x-fixture': '1' };
     if (req.method() === 'OPTIONS') { await route.fulfill({ status: 204, headers }); return; }
     const json = (v: unknown, status = 200) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(v) });
     const sub = (v: object) => json({ 'subsonic-response': { status: 'ok', version: '1.16.1', ...v } });
     const method = url.pathname.split('/').at(-1)?.replace(/\.view$/, '');
     if (url.pathname.startsWith('/rest/')) {
       if (method === 'stream') {
+        if (req.method() === 'HEAD') {
+          if (options.streamHeadRedirectCrossOrigin) {
+            await route.fulfill({ status: 302, headers: { ...headers, Location: 'https://unverified-cdn.invalid/stream.wav' } });
+            return;
+          }
+          if (options.streamHead405) {
+            await route.fulfill({ status: 405, headers });
+            return;
+          }
+          const audioBuf = options.toneAudio ? tone : wav;
+          await route.fulfill({ status: 200, headers: { ...headers, 'Accept-Ranges': 'bytes', 'Content-Length': String(audioBuf.length) }, contentType: 'audio/wav', body: Buffer.alloc(0) });
+          return;
+        }
+        const audioBuf = options.toneAudio ? tone : wav;
         const range = req.headers().range;
         if (range) {
           const m = /^bytes=(\d+)-(\d*)/.exec(range);
-          const start = Number(m?.[1] || 0), end = Math.min(wav.length - 1, m?.[2] ? Number(m[2]) : wav.length - 1);
-          await route.fulfill({ status: 206, headers: { ...headers, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${wav.length}` }, contentType: 'audio/wav', body: wav.subarray(start, end + 1) });
-        } else await route.fulfill({ status: 200, headers: { ...headers, 'Accept-Ranges': 'bytes' }, contentType: 'audio/wav', body: wav });
+          const start = Number(m?.[1] || 0), end = Math.min(audioBuf.length - 1, m?.[2] ? Number(m[2]) : audioBuf.length - 1);
+          await route.fulfill({ status: 206, headers: { ...headers, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${audioBuf.length}` }, contentType: 'audio/wav', body: audioBuf.subarray(start, end + 1) });
+        } else await route.fulfill({ status: 200, headers: { ...headers, 'Accept-Ranges': 'bytes' }, contentType: 'audio/wav', body: audioBuf });
         return;
       }
       if (method === 'getCoverArt') {
@@ -140,9 +270,48 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
         return;
       }
       if (method === 'ping') { await sub({}); return; }
-      if (method === 'getAlbumList2') { await sub({ albumList2: { album: ALBUMS.map(({ song: _s, ...a }) => a) } }); return; }
-      if (method === 'getAlbum') { const a = [...ALBUMS, LONG].find(x => x.id === url.searchParams.get('id')); await sub(a ? { album: a } : {}); return; }
-      if (method === 'getSong') { const s = [...ALBUMS, LONG].flatMap(a => a.song).find(x => x.id === url.searchParams.get('id')); await sub(s ? { song: s } : {}); return; }
+      if (method === 'getAlbumList2') {
+        watch.albumListRequests.push(req.url());
+        const offset = Number(url.searchParams.get('offset') || 0);
+        const size = Number(url.searchParams.get('size') || 20);
+        if (offset > 0 && options.page2Error) {
+          await json({ detail: 'synthetic page error' }, 500);
+          return;
+        }
+        const shelf = [...ALBUMS, ...EXTRA_ALBUMS];
+        const slice = shelf.slice(offset, offset + size).map(({ song: _s, ...a }) => a);
+        await sub({ albumList2: { album: slice } });
+        return;
+      }
+      if (method === 'search3') {
+        watch.searchRequests.push(req.url());
+        const q = (url.searchParams.get('query') || '').trim().toLowerCase();
+        const delay = options.searchDelayByQuery?.[q] ?? 0;
+        if (delay > 0) await new Promise(r => setTimeout(r, delay));
+        if (options.searchError) {
+          await json({ detail: 'synthetic search error' }, 500);
+          return;
+        }
+        const albumOffset = Number(url.searchParams.get('albumOffset') || 0);
+        const albumCount = Number(url.searchParams.get('albumCount') || 20);
+        const songCount = Number(url.searchParams.get('songCount') ?? 20);
+        if (albumOffset > 0 && options.searchPage2Error) {
+          await json({ detail: 'synthetic search page error' }, 500);
+          return;
+        }
+        const pool = [...ALBUMS, ...EXTRA_ALBUMS, SEARCH_ONLY_ALBUM];
+        const matched = q
+          ? pool.filter(a => `${a.artist} ${a.name}`.toLowerCase().includes(q))
+          : [];
+        const albums = matched.slice(albumOffset, albumOffset + albumCount).map(({ song: _s, ...a }) => a);
+        const songs = songCount > 0
+          ? matched.slice(0, Math.min(songCount, 5)).map(a => ({ ...a.song[0], artist: a.artist, album: a.name }))
+          : [];
+        await sub({ searchResult3: { album: albums, song: songs, artist: [] } });
+        return;
+      }
+      if (method === 'getAlbum') { const a = [...ALBUMS, ...EXTRA_ALBUMS, LONG, SEARCH_ONLY_ALBUM].find(x => x.id === url.searchParams.get('id')); await sub(a ? { album: a } : {}); return; }
+      if (method === 'getSong') { const s = [...ALBUMS, ...EXTRA_ALBUMS, LONG, SEARCH_ONLY_ALBUM].flatMap(a => a.song).find(x => x.id === url.searchParams.get('id')); await sub(s ? { song: s } : {}); return; }
       if (method === 'getPlayQueue') {
         const target = (options.restoreSetId ? ALBUMS.find(a => a.id === options.restoreSetId) : null) ?? PLAY;
         await sub(options.restoreAt ? { playQueue: { current: target.song[0].id, position: options.restoreAt * 1000, entry: [{ id: target.song[0].id, albumId: target.id }] } } : {});
@@ -153,6 +322,41 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
     }
     if (url.pathname === '/api/festivals') { await json(FESTIVALS.map(name => ({ name, slug: name.toLowerCase().replace(/\s+/g, '-'), logo: '', date: '2026', description: 'Synthetic fixture festival', stages: [] }))); return; }
     if (url.pathname === '/api/discover/djs') { await json({ djs: Array.from({ length: 8 }, (_, i) => ({ dj_name: `Fixture DJ ${String(i + 1).padStart(2, '0')}`, liveset_count: 2 + i, genres: 'Techno, House' })) }); return; }
+    if (url.pathname.startsWith('/api/discover/dj/')) {
+      watch.bioRequests.push(req.url());
+      const djName = decodeURIComponent(url.pathname.slice('/api/discover/dj/'.length));
+      const mode = options.artistBio ?? 'ok';
+      if (mode === 'error') { await json({ detail: 'synthetic bio failure' }, 500); return; }
+      if (mode === 'malformed') { await json({ unexpected: 42 }); return; }
+      if (mode === 'empty') {
+        await json({
+          dj_name: djName,
+          real_name: '',
+          bio: '',
+          image_url: '',
+          logo_url: '',
+          genres: '',
+          known_events: '',
+          festival_history: '',
+          additional_genres: '',
+          livesets: [],
+        });
+        return;
+      }
+      await json({
+        dj_name: djName,
+        real_name: `${djName} Real`,
+        bio: `${djName} is a synthetic fixture artist for hermetic regression testing.\n\nKnown for long club sets.`,
+        image_url: '',
+        logo_url: '',
+        genres: 'Techno, Minimal',
+        known_events: 'Awakenings, Time Warp',
+        festival_history: 'Dekmantel',
+        additional_genres: 'House',
+        livesets: [{ id: PLAY.id, title: PLAY.name }],
+      });
+      return;
+    }
     if (options.tracklist === 'error' && /^\/api\/(tracklists\/|tracklist\/|scrape\/)/.test(url.pathname)) { await json({ detail: 'synthetic fixture failure' }, 500); return; }
     if (url.pathname.startsWith('/api/tracklists/')) {
       const id = decodeURIComponent(url.pathname.split('/').at(-1) || '');

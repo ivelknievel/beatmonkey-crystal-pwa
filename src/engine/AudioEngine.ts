@@ -32,17 +32,43 @@ const listeners = new Set<StateChangeCallback>();
 let audioContext: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let sourceNode: MediaElementAudioSourceNode | null = null;
+let tapNode: GainNode | null = null;
 let animFrameId: number | null = null;
 let onVisualizationDataCallback: ((data: Uint8Array) => void) | null = null;
 
+function connectSourceGraph(ctx: AudioContext, mediaEl: HTMLAudioElement, targetAnalyser: AnalyserNode): boolean {
+  if (!sourceNode) {
+    try {
+      sourceNode = ctx.createMediaElementSource(mediaEl);
+      // Connect media source directly to destination so speakers never depend on optional visualiser branches.
+      sourceNode.connect(ctx.destination);
+      sourceNode.connect(targetAnalyser);
+    } catch (err) {
+      console.warn('Failed to attach Web Audio media source:', err);
+      return false;
+    }
+  }
+  if (!tapNode && typeof ctx.createGain === 'function') {
+    try {
+      tapNode = ctx.createGain();
+      tapNode.gain.value = 1;
+      sourceNode.connect(tapNode);
+    } catch {
+      tapNode = null;
+    }
+  }
+  return true;
+}
+
 function ensureAudioContext(): boolean {
+  if (typeof window === 'undefined' || !audio) return false;
   if (audioContext && analyser) {
+    if (!connectSourceGraph(audioContext, audio, analyser)) return false;
     if (audioContext.state === 'suspended') {
       audioContext.resume().catch(() => {});
     }
     return true;
   }
-  if (typeof window === 'undefined') return false;
 
   try {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
@@ -51,10 +77,14 @@ function ensureAudioContext(): boolean {
     analyser = audioContext.createAnalyser();
     analyser.fftSize = 256;
 
-    if (audio && !sourceNode) {
-      sourceNode = audioContext.createMediaElementSource(audio);
-      sourceNode.connect(analyser);
-      analyser.connect(audioContext.destination);
+    if (!connectSourceGraph(audioContext, audio, analyser)) {
+      try { audioContext.close(); } catch {}
+      audioContext = null;
+      analyser = null;
+      return false;
+    }
+    if (audioContext.state === 'suspended') {
+      audioContext.resume().catch(() => {});
     }
     return true;
   } catch (err) {
@@ -350,6 +380,45 @@ export const AudioEngine = {
     return ensureAudioContext();
   },
 
+  hasAudioGraph(): boolean {
+    return Boolean(audioContext && sourceNode && analyser);
+  },
+
+  getVisualizationGraph(): {
+    context: AudioContext;
+    source: MediaElementAudioSourceNode;
+    tap: AudioNode;
+    analyser: AnalyserNode;
+  } | null {
+    if (!audioContext || !sourceNode || !analyser) return null;
+    return {
+      context: audioContext,
+      source: sourceNode,
+      tap: tapNode ?? sourceNode,
+      analyser,
+    };
+  },
+
+  async resumeAudioContext(): Promise<AudioContextState | 'unavailable'> {
+    if (!audioContext) return 'unavailable';
+    if (audioContext.state === 'suspended') {
+      try {
+        await audioContext.resume();
+      } catch {
+        // Caller inspects returned state.
+      }
+    }
+    return audioContext.state;
+  },
+
+  getAnalyser(): AnalyserNode | null {
+    return analyser;
+  },
+
+  getAudioContextState(): AudioContextState | 'unavailable' {
+    return audioContext ? audioContext.state : 'unavailable';
+  },
+
   startVisualization(): void {
     startVisualization();
   },
@@ -532,6 +601,12 @@ export const AudioEngine = {
     AudioEngine.reset();
     stopVisualization();
     onVisualizationDataCallback = null;
+    if (tapNode) {
+      try {
+        tapNode.disconnect();
+      } catch {}
+      tapNode = null;
+    }
     if (sourceNode) {
       try {
         sourceNode.disconnect();

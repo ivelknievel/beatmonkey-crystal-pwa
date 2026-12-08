@@ -3,7 +3,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 // White Label dev slice — browser tests against the LOCAL preview build (127.0.0.1:4185).
 // Synthetic fixtures only; the harness (fixtures.ts) fails a test on any production or
 // external traffic, /app/ request, page error, console error or service worker.
-import { fixtures, login, tab, shot, clean, AWAKENINGS, UNSORTED } from './fixtures';
+import { fixtures, login, tab, shot, clean, UNSORTED } from './fixtures';
 
 test('shell: sign in, four working tabs, Dig content, no service worker, no production traffic', async ({ page, context }, info) => {
   const watch = await fixtures(context, page);
@@ -26,12 +26,13 @@ test('shell: sign in, four working tabs, Dig content, no service worker, no prod
   await expect(page.getByRole('heading', { name: 'The whole shelf' })).toBeVisible();
   await expect(page.getByText('20 of 20 loaded')).toBeVisible();
   await page.getByRole('searchbox').fill('Awakenings');
-  await expect(page.getByText(/^\d+ of 20 loaded$/)).toHaveText(`${AWAKENINGS} of 20 loaded`);
+  await expect(page.getByTestId('wl-cat-meta')).toHaveText(/^\d+ matches$/);
   await page.getByRole('searchbox').fill('');
   await page.getByRole('button', { name: 'No event', exact: true }).click();
   await expect(page.getByText(`${UNSORTED} of 20 loaded`)).toBeVisible();
   await page.getByRole('button', { name: 'All', exact: true }).click();
-  await expect(page.locator('.wl-app .note[data-placeholder]')).toContainText('Paging & server search not wired yet');
+  await expect(page.getByTestId('wl-cat-load-more')).toBeVisible();
+  await expect(page.locator('.wl-app .note[data-placeholder]')).toHaveCount(0);
   await shot(page, info, '03-catalogue');
 
   await tab(page, 'Record bag').click();

@@ -6,7 +6,7 @@ import { getTracklist } from '../../services/discoveryApi';
 import { parseShareTime } from '../../utils/shareLinks';
 import { shareRecording } from '../lib/shareRecording';
 import type { SetInfo, TrackCue } from '../../types';
-import { toWlSets, useKnownFestivalNames, useWlLibraryStatus, useWlSets, type WlSet } from '../data/library';
+import { toWlSets, useKnownFestivalNames, useWlCatalogueSets, useWlLibraryStatus, type WlSet } from '../data/library';
 import { formatDeckTime, formatDuration, isIdTrack, resolveCurrentTrackIndex } from '../lib/wlLogic';
 import { vinylColor } from '../lib/vinylColor';
 import { useWlUiStore } from '../state/wlUiStore';
@@ -16,7 +16,7 @@ import { TrackList } from '../components/TrackList';
 import { IconBack, IconBag, IconPause, IconPlay, IconShare } from '../components/icons';
 
 function useSetById(id: string): { set: WlSet | null; state: 'loading' | 'ready' | 'missing' } {
-  const sets = useWlSets();
+  const sets = useWlCatalogueSets();
   const starred = useWlLibraryStatus(s => s.starred);
   const current = usePlayerStore(s => s.currentSet);
   const known = useKnownFestivalNames();

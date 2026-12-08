@@ -144,7 +144,7 @@ export function DigScreen() {
 
       <button type="button" className="bigcat" onClick={() => go('/catalogue')}>
         <div className="n">{sets.length}</div>
-        <div className="tx">recent sets loaded<small>Search, filter and sort them in the catalogue. Paging past the first {sets.length || 20} is not wired in this slice yet.</small></div>
+        <div className="tx">recent sets loaded<small>Search, filter, sort and load more sets in the catalogue.</small></div>
         <div className="arr" aria-hidden="true"><IconFwd /></div>
       </button>
 
