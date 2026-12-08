@@ -20,11 +20,24 @@ export function Logo() {
   );
 }
 
-function crateList(sets: WlSet[], name: string): WlSet[] {
+const seededOrder = (sets: WlSet[]) => [...sets].sort((a, b) => seededUnit(a.id, 7) - seededUnit(b.id, 7));
+
+function crateList(sets: WlSet[], name: string, pick?: string): WlSet[] {
   if (name === 'new') return sets;
   if (name === 'loose') return sets.filter(s => !s.festivalName);
-  if (name === 'random') return [...sets].sort((a, b) => seededUnit(a.id, 7) - seededUnit(b.id, 7));
+  if (name === 'random') {
+    // Stable seeded order, rotated so the surprise pick is the front sleeve (whole crate stays browsable).
+    const ordered = seededOrder(sets);
+    const i = pick === undefined ? -1 : ordered.findIndex(s => s.id === pick);
+    return i > 0 ? [...ordered.slice(i), ...ordered.slice(0, i)] : ordered;
+  }
   return sets.filter(s => s.festivalName === name);
+}
+
+/** Uniformly random set ID that differs from `currentId`; undefined when no other set exists. */
+function surprisePick(sets: WlSet[], currentId: string | undefined): string | undefined {
+  const ids = [...new Set(seededOrder(sets).map(s => s.id))].filter(id => id !== currentId);
+  return ids.length ? ids[Math.floor(Math.random() * ids.length)] : undefined;
 }
 const CRATE_LABEL: Record<string, string> = { new: 'New in', loose: 'Unsorted', random: 'Surprise me' };
 
@@ -46,7 +59,7 @@ export function DigScreen() {
   const setCatalogueQuery = useWlUiStore(s => s.setCatalogueQuery);
   const crateRef = useRef<HTMLElement>(null);
 
-  const list = useMemo(() => crateList(sets, crate.name), [sets, crate.name]);
+  const list = useMemo(() => crateList(sets, crate.name, crate.pick), [sets, crate.name, crate.pick]);
   const bins = useMemo(() => {
     const counts = new Map<string, number>();
     sets.forEach(s => { if (s.festivalName) counts.set(s.festivalName, (counts.get(s.festivalName) || 0) + 1); });
@@ -67,6 +80,11 @@ export function DigScreen() {
   const pickCrate = (name: string) => {
     setCrate(name, 0);
     crateRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  const chooseCrate = (name: string) => {
+    if (name !== 'random') { setCrate(name, 0); return; }
+    const front = list[Math.max(0, Math.min(list.length - 1, crate.index))];
+    setCrate('random', 0, surprisePick(sets, front?.id) ?? front?.id);
   };
   const openSet = (s: WlSet) => go(`/dig/set/${encodeURIComponent(s.id)}`);
   const spotlight = festivals[0];
@@ -93,7 +111,7 @@ export function DigScreen() {
         <div className="h-sec"><h2 id="h-dig">Dig</h2><button type="button" className="lnk" onClick={() => go('/catalogue')}>whole crate →</button></div>
         <div className="crate-tabs" role="toolbar" aria-label="Choose a crate">
           {[['new', 'New in'], ['loose', `Unsorted · ${loose}`], ['random', '🎲 Surprise me']].map(([k, l]) => (
-            <button key={k} type="button" className={`chip sm ${crate.name === k ? 'on' : ''}`} aria-pressed={crate.name === k} onClick={() => setCrate(k, 0)}>{l}</button>
+            <button key={k} type="button" className={`chip sm ${crate.name === k ? 'on' : ''}`} aria-pressed={crate.name === k} onClick={() => chooseCrate(k)}>{l}</button>
           ))}
           {bins.slice(0, 6).map(([f]) => (
             <button key={f} type="button" className={`chip sm ${crate.name === f ? 'on' : ''}`} aria-pressed={crate.name === f} onClick={() => setCrate(f, 0)}>{f}</button>

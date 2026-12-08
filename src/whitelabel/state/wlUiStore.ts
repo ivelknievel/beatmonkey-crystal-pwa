@@ -36,8 +36,9 @@ interface WlUiState {
   lastPathByTab: Record<WlTab, string>;
   rememberPath: (path: string) => void;
   /** `seq` bumps on every explicit crate choice so the crate resets even mid-animation. */
-  crate: { name: string; index: number; seq: number };
-  setCrate: (name: string, index?: number) => void;
+  /** `pick` (transient): set ID rotated to the front of the "random" crate. */
+  crate: { name: string; index: number; seq: number; pick?: string };
+  setCrate: (name: string, index?: number, pick?: string) => void;
   setCrateIndex: (index: number) => void;
   catalogueQuery: string;
   setCatalogueQuery: (q: string) => void;
@@ -64,7 +65,7 @@ export const useWlUiStore = create<WlUiState>((set) => ({
     return { lastPathByTab: { ...state.lastPathByTab, [tab]: path } };
   }),
   crate: { name: 'new', index: 0, seq: 0 },
-  setCrate: (name, index = 0) => set(state => ({ crate: { name, index, seq: state.crate.seq + 1 } })),
+  setCrate: (name, index = 0, pick) => set(state => ({ crate: { name, index, seq: state.crate.seq + 1, pick } })),
   setCrateIndex: (index) => set(state => ({ crate: { ...state.crate, index } })),
   catalogueQuery: '',
   setCatalogueQuery: (catalogueQuery) => set({ catalogueQuery }),
