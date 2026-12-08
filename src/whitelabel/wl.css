@@ -87,7 +87,7 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .deck .btn.play { background: var(--wl-booth-ink); color: var(--wl-booth); }
 .wl-app .deck .btn.skip { font: 700 12px var(--f-mono); color: var(--wl-booth-ink); }
 .wl-app .deck .btn:focus-visible { outline-color: var(--wl-yellow); }
-.wl-app .minirec { width: 46px; height: 46px; border-radius: 50%; flex: none; position: relative; background: repeating-radial-gradient(circle, #1b1a19 0 1.5px, #0b0b0b 1.5px 3px); box-shadow: 0 0 0 1px #333; }
+.wl-app .minirec { width: 46px; height: 46px; border-radius: 50%; flex: none; position: relative; background-color: #0b0b0b; background-image: conic-gradient(from 25deg, transparent 0deg, rgba(255,255,255,.09) 35deg, transparent 70deg, transparent 200deg, rgba(255,255,255,.06) 225deg, transparent 260deg), repeating-radial-gradient(circle, rgba(255,255,255,.11) 0 1.5px, transparent 1.5px 3px); box-shadow: 0 0 0 1px rgba(255,255,255,.16); }
 .wl-app .minirec .lbl { position: absolute; inset: 30%; border-radius: 50%; }
 .wl-app .minirec .lbl::after { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #000; }
 .wl-app .spin { animation: wlSpin 1.8s linear infinite; }
@@ -145,7 +145,7 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .rcard .rec, .wl-app .rcard .meta { pointer-events: none; position: relative; }
 .wl-app .rcard .rec { width: 92px; height: 92px; flex: none; }
 .wl-app .rcard .rec svg { position: absolute; inset: 0; }
-.wl-app .rcard .rec .disc { position: absolute; inset: 8px; border-radius: 50%; background: repeating-radial-gradient(circle, #222 0 1.2px, #0d0d0d 1.2px 2.6px); }
+.wl-app .rcard .rec .disc { position: absolute; inset: 8px; border-radius: 50%; background-color: #0b0b0b; background-image: conic-gradient(from 25deg, transparent 0deg, rgba(255,255,255,.09) 35deg, transparent 70deg, transparent 200deg, rgba(255,255,255,.06) 225deg, transparent 260deg), repeating-radial-gradient(circle, rgba(255,255,255,.11) 0 1.2px, transparent 1.2px 2.6px); }
 .wl-app .rcard .rec .lb { position: absolute; inset: 33%; border-radius: 50%; }
 .wl-app .rcard .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-right: 46px; }
 .wl-app .rcard .dj { font-family: var(--f-stamp); font-size: 16px; line-height: 1.05; text-transform: uppercase; }
@@ -171,7 +171,7 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .sleeve .dur { position: absolute; right: 10px; bottom: 12px; font: 700 11px var(--f-mono); color: #fff; }
 .wl-app .sleeve.white { background: #f6f3ec; }
 .wl-app .sleeve.white .face { background: radial-gradient(circle at 50% 50%, transparent 0 21%, #ddd6c8 21.4% 22%, transparent 22.4%), #f3efe6; }
-.wl-app .sleeve.white .hole { position: absolute; left: 50%; top: 50%; width: 112px; height: 112px; margin: -56px; border-radius: 50%; background: #181614; box-shadow: inset 0 0 0 30px #222, inset 0 0 0 31px #3a3632; }
+.wl-app .sleeve.white .hole { position: absolute; left: 50%; top: 50%; width: 112px; height: 112px; margin: -56px; border-radius: 50%; background-color: #0b0b0b; background-image: repeating-radial-gradient(circle, rgba(255,255,255,.1) 0 1.2px, transparent 1.2px 2.6px); box-shadow: inset 0 2px 6px rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.35); }
 .wl-app .sleeve.white .hole::after { content: ''; position: absolute; inset: 38px; border-radius: 50%; background: #f1ece0; }
 .wl-app .sleeve.white .marker { position: absolute; left: 14px; right: 14px; top: 18px; font-family: var(--f-hand); font-size: 22px; line-height: 1.05; color: #1d1b19; transform: rotate(-3deg); }
 .wl-app .sleeve.white .marker2 { position: absolute; left: 16px; right: 14px; bottom: 16px; font-family: var(--f-hand); font-size: 15px; color: #3b3632; transform: rotate(-1.5deg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -236,7 +236,7 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .row .row-mid { min-width: 0; }
 .wl-app .th { width: 44px; height: 44px; border-radius: 3px; background-size: cover; background-position: center; position: relative; overflow: hidden; background-color: var(--wl-paper2); }
 .wl-app .th-white { background: #f3efe6; box-shadow: inset 0 0 0 1px #d6cfc1; }
-.wl-app .th-white .th-disc { position: absolute; inset: 9px; border-radius: 50%; background: #1b1917; box-shadow: inset 0 0 0 8px #2a2724; }
+.wl-app .th-white .th-disc { position: absolute; inset: 9px; border-radius: 50%; background-color: #0b0b0b; background-image: repeating-radial-gradient(circle, rgba(255,255,255,.12) 0 1px, transparent 1px 2.2px); box-shadow: inset 0 0 0 1px rgba(0,0,0,.35); }
 .wl-app .th-white .th-label { position: absolute; inset: 18px; border-radius: 50%; background: #f1ece0; }
 .wl-app .th-dj { border-radius: 50%; background-image: linear-gradient(135deg, var(--wl-blue), var(--wl-pink)); }
 .wl-app .th-fest { display: grid; place-items: center; background: #151311; color: #FFD23F; font: 400 15px var(--f-stamp); }

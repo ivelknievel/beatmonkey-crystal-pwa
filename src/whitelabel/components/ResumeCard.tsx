@@ -1,4 +1,5 @@
 import { formatDeckTime, minutesLeft, resolveCurrentTrackIndex, trackLabel } from '../lib/wlLogic';
+import { vinylColor } from '../lib/vinylColor';
 import type { WlSet } from '../data/library';
 import { labelBackground, useArtworkOk } from './Sleeve';
 import { IconPause, IconPlay } from './icons';
@@ -15,6 +16,7 @@ interface ResumeCardProps {
 /** HANDOFF §3 `ResumeCard`: black card, record with pink progress ring, "48 min left". */
 export function ResumeCard({ set, position, duration, isPlaying, onToggle, onOpen }: ResumeCardProps) {
   const artworkOk = useArtworkOk(set.coverArt);
+  const discColor = vinylColor(set.id);
   const R = 40, C = 2 * Math.PI * R;
   const ratio = duration > 0 ? Math.min(1, position / duration) : 0;
   const ti = resolveCurrentTrackIndex(set.tracklist, position);
@@ -23,7 +25,9 @@ export function ResumeCard({ set, position, duration, isPlaying, onToggle, onOpe
     <article className="rcard cur" aria-label={`On the turntable: ${set.artist} – ${set.title}`}>
       <button type="button" className="rcard-open" onClick={onOpen} aria-label={`Open set: ${set.artist} – ${set.title}`} />
       <div className="rec" aria-hidden="true">
-        <div className={`disc ${isPlaying ? 'spin' : ''}`}><div className="lb" style={{ background: labelBackground(set, artworkOk) }} /></div>
+        <div className={`disc ${isPlaying ? 'spin' : ''}`} data-vinyl-id={set.id} data-vinyl-color={discColor} style={{ backgroundColor: discColor }}>
+          <div className="lb" style={{ background: labelBackground(set, artworkOk) }} />
+        </div>
         <svg viewBox="0 0 92 92">
           <circle cx="46" cy="46" r={R} stroke="#2d2a26" strokeWidth="5" fill="none" />
           <circle cx="46" cy="46" r={R} stroke="var(--wl-pink)" strokeWidth="5" fill="none" strokeDasharray={C}

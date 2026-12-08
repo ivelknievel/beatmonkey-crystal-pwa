@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { usePlayerStore } from '../../stores/playerStore';
 import { AudioEngine } from '../../engine/AudioEngine';
 import { DECK_SKIP_BACK_SEC, extractFestivalName, formatDeckTime, resolveMiniDeckPrimaryText } from '../lib/wlLogic';
+import { vinylColor } from '../lib/vinylColor';
 import { useKnownFestivalNames } from '../data/library';
 import { labelBackground, useArtworkOk } from './Sleeve';
 import { IconPause, IconPlay } from './icons';
@@ -45,13 +46,14 @@ export function MiniDeck() {
   const secondary = `${set.artist}${festival ? ` @ ${festival}` : ''}`;
   const loading = status === 'loading';
   const wlSetLike = { ...set, catNo: '', festivalName: festival };
+  const discColor = vinylColor(set.id);
 
   return (
     <section className={`deck ${isPlaying ? '' : 'paused'}`} aria-label={`Mini deck: ${primary}`} data-testid="wl-minideck">
       <button type="button" className="deck-open" onClick={() => setFullscreen(true)} aria-label={`Open player: ${primary} – ${secondary}`} />
       <div className="progbg" aria-hidden="true" />
       <div className="prog" ref={progressRef} aria-hidden="true" />
-      <div className="minirec" aria-hidden="true">
+      <div className="minirec" data-vinyl-id={set.id} data-vinyl-color={discColor} style={{ backgroundColor: discColor }} aria-hidden="true">
         <div className="lbl spin" style={{ background: labelBackground(wlSetLike, artworkOk) }} />
       </div>
       <div className="info" aria-hidden="true">

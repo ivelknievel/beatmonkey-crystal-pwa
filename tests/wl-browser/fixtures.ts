@@ -72,8 +72,10 @@ function fixtureArt(id: string) {
 export interface Watch { leaks: string[]; external: string[]; appScope: string[]; pageErrors: string[]; consoleErrors: string[] }
 
 export interface FixtureOptions {
-  /** Synthetic saved play-queue position (seconds) for the 600 s PLAY set. */
+  /** Synthetic saved play-queue position (seconds) for the restored set (defaults to PLAY). */
   restoreAt?: number;
+  /** Optional synthetic album id to restore from playQueue (defaults to PLAY.id). */
+  restoreSetId?: string;
   /** 'error': every tracklist endpoint answers 500 (the existing service then reports no tracklist). */
   tracklist?: 'ok' | 'error';
   /** Console errors that a specific test deliberately provokes (e.g. the 500s above). */
@@ -142,7 +144,8 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
       if (method === 'getAlbum') { const a = [...ALBUMS, LONG].find(x => x.id === url.searchParams.get('id')); await sub(a ? { album: a } : {}); return; }
       if (method === 'getSong') { const s = [...ALBUMS, LONG].flatMap(a => a.song).find(x => x.id === url.searchParams.get('id')); await sub(s ? { song: s } : {}); return; }
       if (method === 'getPlayQueue') {
-        await sub(options.restoreAt ? { playQueue: { current: PLAY.song[0].id, position: options.restoreAt * 1000, entry: [{ id: PLAY.song[0].id, albumId: PLAY.id }] } } : {});
+        const target = (options.restoreSetId ? ALBUMS.find(a => a.id === options.restoreSetId) : null) ?? PLAY;
+        await sub(options.restoreAt ? { playQueue: { current: target.song[0].id, position: options.restoreAt * 1000, entry: [{ id: target.song[0].id, albumId: target.id }] } } : {});
         return;
       }
       if (method === 'getStarred2') { await sub({ starred2: { album: [ALBUMS[3], ALBUMS[5]].map(({ song: _s, ...a }) => a), song: [] } }); return; }
