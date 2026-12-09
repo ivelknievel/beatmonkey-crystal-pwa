@@ -154,7 +154,7 @@ test('submitYoutubeJob: 202 Accepted returns status pending, NOT completed, norm
   assert.strictEqual(calledOptions.method, 'POST');
   assert.strictEqual(job.id, 'job-123');
   assert.strictEqual(job.url, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
-  assert.strictEqual(job.error, 'Download queued');
+  assert.strictEqual(job.error, null);
   assert.strictEqual(job.status, 'pending');
   assert.notStrictEqual(job.status, 'completed', 'submit 202 Accepted status must be pending NOT completed');
 });
@@ -279,9 +279,8 @@ test('listYoutubeJobs: normalizes actual array from backend, canonicalizes URL a
   assert.strictEqual(jobs[0].id, 'job-1');
   assert.strictEqual(jobs[0].url, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   assert.strictEqual(jobs[0].status, 'completed');
-  assert.strictEqual(jobs[0].owner, 'server-verified-owner');
   assert.strictEqual(jobs[1].id, 'job-2');
-  assert.strictEqual(jobs[1].error, 'Failed format');
+  assert.strictEqual(jobs[1].error, 'YouTube-download mislukt. Probeer het later opnieuw.');
 });
 
 test('youtubeDownloads methods propagate AbortSignal to underlying authenticatedFetch', async () => {

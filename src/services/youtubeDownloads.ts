@@ -59,7 +59,7 @@ export function extractCanonicalVideoId(url: string): string {
 
   const host = parsed.hostname.toLowerCase();
   if (!VALID_HOSTS.has(host)) {
-    throw new Error(`Invalid host: ${host}`);
+    throw new Error('Invalid host');
   }
 
   let videoId: string | null = null;
@@ -102,12 +102,12 @@ export function extractCanonicalVideoId(url: string): string {
         throw new Error('Invalid /live/ path');
       }
     } else {
-      throw new Error(`Unsupported path: ${path}`);
+      throw new Error('Unsupported path');
     }
   }
 
   if (!videoId || !VIDEO_ID_REGEX.test(videoId)) {
-    throw new Error(`Invalid YouTube video ID: ${videoId}`);
+    throw new Error('Invalid YouTube video ID');
   }
 
   return videoId;
@@ -125,6 +125,22 @@ export function validateYoutubeUrl(url: string): boolean {
 export function canonicalizeYoutubeUrl(url: string): string {
   const videoId = extractCanonicalVideoId(url);
   return `https://www.youtube.com/watch?v=${videoId}`;
+}
+
+// Queue timestamps are epoch seconds; fixtures may use UTC ISO timestamps.
+// Bound both representations to 2000-01-01 through 2100-01-01 UTC.
+function normalizeTimestamp(value: unknown): string | undefined {
+  const min = 946684800000;
+  const max = 4102444800000;
+  if (typeof value === 'number') {
+    const time = value * 1000;
+    return Number.isFinite(time) && time >= min && time <= max ? new Date(time).toISOString() : undefined;
+  }
+  if (typeof value !== 'string' || value.length > 24 ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return undefined;
+  const canonical = value.length === 20 ? `${value.slice(0, -1)}.000Z` : value;
+  const time = Date.parse(canonical);
+  return Number.isFinite(time) && time >= min && time <= max && new Date(time).toISOString() === canonical ? canonical : undefined;
 }
 
 export function normalizeJob(raw: any, fallbackUrl?: string): YoutubeJob {
@@ -149,34 +165,47 @@ export function normalizeJob(raw: any, fallbackUrl?: string): YoutubeJob {
     rawUrl = fallbackUrl;
   }
 
-  let canonicalUrl = rawUrl || '';
+  let canonicalUrl = '';
   try {
     if (rawUrl) {
       canonicalUrl = canonicalizeYoutubeUrl(rawUrl);
     }
   } catch {
-    // Keep rawUrl if canonicalize fails
+    // Never retain an unsupported raw URL.
   }
 
-  const error = raw.error || raw.message || null;
+  const error = status === 'failed' ? 'YouTube-download mislukt. Probeer het later opnieuw.' : null;
 
   return {
-    ...raw,
     id,
     url: canonicalUrl,
     status,
     error,
-    owner: raw.owner || raw.user_id,
-    created_at: raw.created_at,
+    created_at: normalizeTimestamp(raw.created_at),
   };
 }
 
 const BASE = '';
 
+async function parseResponse(response: Response, message: string, submit = false): Promise<any> {
+  try {
+    return await response.json();
+  } catch (err: any) {
+    if (err?.name === 'AbortError' || (submit && err?.name === 'TimeoutError')) {
+      const error: any = new Error(submit ? 'Verzoek time-out' : 'Verzoek afgebroken');
+      if (submit) error.status = 'uncertain';
+      else error.name = 'AbortError';
+      throw error;
+    }
+    throw new Error(message);
+  }
+}
+
 export async function submitYoutubeJob(
   url: string,
   options?: { fmt?: string; quality?: string; signal?: AbortSignal }
 ): Promise<YoutubeJob> {
+  const canonicalUrl = canonicalizeYoutubeUrl(url);
   const signal = options?.signal;
   let response: Response;
   try {
@@ -186,7 +215,7 @@ export async function submitYoutubeJob(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        url,
+        url: canonicalUrl,
         ...(options?.fmt ? { fmt: options.fmt } : {}),
         ...(options?.quality ? { quality: options.quality } : {}),
       }),
@@ -194,11 +223,11 @@ export async function submitYoutubeJob(
     });
   } catch (err: any) {
     if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
-      const error: any = new Error(err.message || 'Verzoek time-out');
+      const error: any = new Error('Verzoek time-out');
       error.status = 'uncertain';
       throw error;
     }
-    throw err;
+    throw new Error('Fout bij indienen van download');
   }
 
   if (response.status === 401) {
@@ -206,18 +235,21 @@ export async function submitYoutubeJob(
   }
 
   if (response.status === 202) {
-    const data = await response.json();
-    return normalizeJob(data, url);
+    const data = await parseResponse(response, 'Fout bij indienen van download', true);
+    return normalizeJob(data, canonicalUrl);
   }
 
   throw new Error(`Fout bij indienen van download (${response.status})`);
 }
 
 export async function listYoutubeJobs(signal?: AbortSignal): Promise<YoutubeJob[]> {
-  const response = await authenticatedFetch(`${BASE}/api/youtube/jobs`, {
-    method: 'GET',
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await authenticatedFetch(`${BASE}/api/youtube/jobs`, { method: 'GET', signal });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') { const abort = new Error('Verzoek afgebroken'); abort.name = 'AbortError'; throw abort; }
+    throw new Error('Fout bij ophalen van downloads');
+  }
 
   if (response.status === 401) {
     throw new Error('Sessie verlopen. Log opnieuw in om door te gaan.');
@@ -227,16 +259,19 @@ export async function listYoutubeJobs(signal?: AbortSignal): Promise<YoutubeJob[
     throw new Error(`Fout bij ophalen van downloads (${response.status})`);
   }
 
-  const data = await response.json();
+  const data = await parseResponse(response, 'Fout bij ophalen van downloads');
   const list = Array.isArray(data) ? data : (data?.jobs && Array.isArray(data.jobs) ? data.jobs : []);
   return list.map((item: any) => normalizeJob(item));
 }
 
 export async function getYoutubeJob(jobId: string, signal?: AbortSignal): Promise<YoutubeJob> {
-  const response = await authenticatedFetch(`${BASE}/api/youtube/jobs/${encodeURIComponent(jobId)}`, {
-    method: 'GET',
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await authenticatedFetch(`${BASE}/api/youtube/jobs/${encodeURIComponent(jobId)}`, { method: 'GET', signal });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') { const abort = new Error('Verzoek afgebroken'); abort.name = 'AbortError'; throw abort; }
+    throw new Error('Fout bij ophalen van download');
+  }
 
   if (response.status === 401) {
     throw new Error('Sessie verlopen. Log opnieuw in om door te gaan.');
@@ -246,6 +281,6 @@ export async function getYoutubeJob(jobId: string, signal?: AbortSignal): Promis
     throw new Error(`Fout bij ophalen van download (${response.status})`);
   }
 
-  const data = await response.json();
+  const data = await parseResponse(response, 'Fout bij ophalen van download');
   return normalizeJob(data);
 }

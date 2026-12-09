@@ -453,7 +453,12 @@ export async function authenticatedFetch(url: string, options: RequestInit = {})
   // Bounded single 401 refresh retry for trusted API paths
   if (response.status === 401 && isTrustedApi) {
     const method = (options.method || 'GET').toUpperCase();
-    const isIdempotentPost = method === 'POST' && (url === '/api/youtube/jobs' || url.startsWith('/api/youtube/jobs?'));
+    const isIdempotentPost =
+      method === 'POST' &&
+      (url === '/api/youtube/jobs' ||
+        url.startsWith('/api/youtube/jobs?') ||
+        url === '/api/soundcloud/jobs' ||
+        url.startsWith('/api/soundcloud/jobs?'));
     const isSafeMethod = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
 
     if (isSafeMethod || isIdempotentPost) {
