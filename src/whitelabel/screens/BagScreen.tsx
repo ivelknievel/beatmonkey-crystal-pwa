@@ -3,24 +3,52 @@ import { loadStarredSets, toWlSets, useKnownFestivalNames, useWlLibraryStatus } 
 import { useWlNavigate } from '../state/nav';
 import { SetRow } from '../components/SetRow';
 import { PlaceholderNote } from '../components/Placeholder';
+import { useFavouriteTracks, type FavouriteTrack } from '../data/favourites';
 
-type Seg = 'sets' | 'offline';
+type Seg = 'sets' | 'tracks' | 'offline';
 
-/** HANDOFF §4.5. Only "Sets" (existing Subsonic stars) is real in this slice. */
+function FavouriteTrackRow({ track, onOpen }: { track: FavouriteTrack; onOpen: (t: FavouriteTrack) => void }) {
+  const sub = [track.djName || track.setTitle, track.remix].filter(Boolean).join(' · ');
+  const label = `${track.artist} – ${track.title}${track.displayTime ? `, ${track.displayTime}` : ''}`;
+  return (
+    <li>
+      <button type="button" className="row row-fav" onClick={() => onOpen(track)} aria-label={label}>
+        <div className="t">{track.displayTime ?? '--:--'}</div>
+        <div className="row-mid">
+          <div className="a">{track.artist}</div>
+          <div className="b">{track.title}</div>
+          <div className="flags">
+            {sub && <span className="mini blue">{sub}</span>}
+            {!track.setId && <span className="mini">NO SET</span>}
+          </div>
+        </div>
+      </button>
+    </li>
+  );
+}
+
+/** HANDOFF §4.5. \"Sets\" = existing Subsonic stars, \"Tracks\" = Core favourite track moments. */
 export function BagScreen() {
   const go = useWlNavigate();
   const [seg, setSeg] = useState<Seg>('sets');
   const starred = useWlLibraryStatus(s => s.starred);
   const state = useWlLibraryStatus(s => s.starredState);
   const known = useKnownFestivalNames();
+  const favourites = useFavouriteTracks(seg === 'tracks');
   useEffect(() => { void loadStarredSets(); }, []);
   const sets = useMemo(() => toWlSets(starred ?? [], known), [starred, known]);
+
+  const openFavourite = (track: FavouriteTrack) => {
+    if (!track.setId) return;
+    const at = track.startSeconds !== null && track.startSeconds > 0 ? `?t=${Math.floor(track.startSeconds)}` : '';
+    go(`/dig/set/${encodeURIComponent(track.setId)}${at}`);
+  };
 
   return (
     <div className="screen-bag">
       <div className="h-sec page-title"><h1>Record bag</h1></div>
       <div className="seg" role="tablist" aria-label="Record bag sections">
-        {([['sets', 'Sets'], ['offline', 'Offline']] as [Seg, string][]).map(([k, l]) => (
+        {([['sets', 'Sets'], ['tracks', 'Tracks'], ['offline', 'Offline']] as [Seg, string][]).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={seg === k} className={seg === k ? 'on' : ''} onClick={() => setSeg(k)}>{l}</button>
         ))}
       </div>
@@ -30,6 +58,24 @@ export function BagScreen() {
           {state === 'error' && <div className="empty" role="alert"><div className="big">bag unavailable</div>Favourites could not be loaded.</div>}
           {state === 'ready' && sets.length === 0 && <div className="empty"><div className="big">your bag is empty</div>Tap the bag button on a set to keep it here.</div>}
           <ul className="rows">{sets.map(s => <SetRow key={s.id} set={s} onOpen={x => go(`/bag/set/${encodeURIComponent(x.id)}`)} />)}</ul>
+        </div>
+      )}
+      {seg === 'tracks' && (
+        <div role="tabpanel" aria-label="Favourite tracks">
+          {favourites.state === 'loading' && !favourites.tracks && <div className="loader" role="status"><span className="bars"><i /><i /><i /></span>DIGGING OUT YOUR FAVOURITES…</div>}
+          {favourites.state === 'error' && (
+            <div className="empty" role="alert">
+              <div className="big">favourites unavailable</div>
+              Favourite tracks could not be loaded.
+              <div><button type="button" className="btn-ink" onClick={() => void favourites.reload()}>Try again</button></div>
+            </div>
+          )}
+          {favourites.state === 'ready' && (favourites.tracks?.length ?? 0) === 0 && (
+            <div className="empty"><div className="big">no favourite tracks yet</div>Like a track in a set and it lands here.</div>
+          )}
+          <ul className="rows">
+            {(favourites.tracks ?? []).map(t => <FavouriteTrackRow key={t.momentKey || `${t.artist}-${t.title}`} track={t} onOpen={openFavourite} />)}
+          </ul>
         </div>
       )}
       {seg === 'offline' && (

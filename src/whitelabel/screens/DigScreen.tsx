@@ -117,7 +117,6 @@ export function DigScreen() {
             <button key={f} type="button" className={`chip sm ${crate.name === f ? 'on' : ''}`} aria-pressed={crate.name === f} onClick={() => setCrate(f, 0)}>{f}</button>
           ))}
         </div>
-        <p className="kicker crate-hint">↕ swipe or drag through the sleeves · tap the front one to open</p>
         {recentState === 'loading' && sets.length === 0 ? (
           <div className="crate crate-empty" role="status"><div className="loader"><span className="bars"><i /><i /><i /></span>FETCHING SLEEVES FROM THE STOCKROOM…</div></div>
         ) : recentState === 'error' && sets.length === 0 ? (

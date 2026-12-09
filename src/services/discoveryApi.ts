@@ -7,6 +7,9 @@ declare const __BM_PUBLIC_ORIGIN__: string | undefined;
 // Same origin as the deployed build (go.beatmonkey.online proxies the Core API); production when unset.
 const BASE = ((typeof __BM_PUBLIC_ORIGIN__ === 'string' && __BM_PUBLIC_ORIGIN__) || 'https://music.cyberspeeze.online').replace(/\/+$/, '');
 
+/** Core API origin for the signed-in build (exported for feature modules that read the Core directly). */
+export const API_BASE = BASE;
+
 // Curated Fallback Festivals
 const DEFAULT_FESTIVALS: FestivalInfo[] = [
   {

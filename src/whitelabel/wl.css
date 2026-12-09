@@ -157,7 +157,6 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .rcard .go svg { width: 22px; height: 22px; }
 
 /* ---------- crate ---------- */
-.wl-app .crate-hint { padding: 0 18px 8px; margin: 0; }
 .wl-app .crate { position: relative; height: 384px; background: linear-gradient(var(--wl-paper2), color-mix(in srgb, var(--wl-paper2) 82%, #000)); margin: 0 12px; perspective: 1000px; perspective-origin: 50% 30%; touch-action: none; user-select: none; overflow: hidden; border-radius: 14px; }
 .wl-app .crate.crate-empty { display: grid; place-items: center; touch-action: auto; }
 .wl-app .crate .stack { position: absolute; left: 50%; top: 70px; width: 262px; height: 262px; margin-left: -131px; transform-style: preserve-3d; }
@@ -253,6 +252,8 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .mini.pink { background: var(--wl-pink); color: #151311; }
 .wl-app .mini.blue { background: var(--wl-blue); color: #fff; }
 .wl-app .row .pbar { position: absolute; left: 18px; bottom: -1px; height: 2px; background: var(--wl-pink); }
+.wl-app .row.row-fav { grid-template-columns: 58px 1fr; min-height: 58px; }
+.wl-app .row-fav .t { font: 700 12px var(--f-mono); color: var(--wl-ink2); letter-spacing: .3px; }
 
 /* ---------- set page ---------- */
 .wl-app .setbar { display: flex; align-items: center; justify-content: space-between; padding: 0 18px 0 6px; }
