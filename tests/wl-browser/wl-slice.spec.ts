@@ -40,7 +40,9 @@ test('shell: sign in, four working tabs, Dig content, no service worker, no prod
   await expect(page.getByRole('button', { name: /Fixture DJ 04/ })).toBeVisible();
   await expect(page.getByRole('tablist', { name: 'Record bag sections' }).getByRole('tab')).toHaveText(['Sets', 'Tracks', 'Offline']);
   await page.getByRole('tab', { name: 'Tracks', exact: true }).click();
-  await expect(page.getByRole('tabpanel', { name: 'Favourite tracks' })).toBeVisible();
+  const favPanel = page.getByRole('tabpanel', { name: 'Favourite tracks' });
+  await expect(favPanel).toBeVisible();
+  await expect(favPanel.getByRole('button', { name: /Fixture Artist B – Second Fixture Tune, 03:00/ })).toBeVisible();
   await page.getByRole('tab', { name: 'Offline', exact: true }).click();
   await expect(page.getByRole('tabpanel', { name: 'Offline' })).toBeVisible();
   await page.getByRole('tab', { name: 'Sets', exact: true }).click();

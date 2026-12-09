@@ -122,6 +122,7 @@ export interface Watch {
   bioRequests: string[];
   searchRequests: string[];
   albumListRequests: string[];
+  favouriteMomentRequests: string[];
 }
 
 export interface FixtureOptions {
@@ -156,7 +157,7 @@ export interface FixtureOptions {
 export async function fixtures(context: BrowserContext, page: Page, options: FixtureOptions = {}): Promise<Watch> {
   const watch: Watch = {
     leaks: [], external: [], appScope: [], pageErrors: [], consoleErrors: [],
-    bioRequests: [], searchRequests: [], albumListRequests: [],
+    bioRequests: [], searchRequests: [], albumListRequests: [], favouriteMomentRequests: [],
   };
   page.on('response', r => {
     const u = new URL(r.url());
@@ -319,6 +320,27 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
       }
       if (method === 'getStarred2') { await sub({ starred2: { album: [ALBUMS[3], ALBUMS[5]].map(({ song: _s, ...a }) => a), song: [] } }); return; }
       await sub({}); return; // savePlayQueue/star/unstar etc.: acknowledged, nothing stored
+    }
+    if (url.pathname === '/api/favorites/moments') {
+      watch.favouriteMomentRequests.push(req.url());
+      await json({
+        items: [{
+          moment_key: 'fixture-moment-1',
+          set_id: ALBUMS[1].id,
+          media_id: null,
+          start_seconds: 180,
+          artist: 'Fixture Artist B',
+          title: 'Second Fixture Tune',
+          remix: null,
+          raw_title: null,
+          display_time: '03:00',
+          set_title: ALBUMS[1].name,
+          dj_name: ALBUMS[1].artist,
+          created_at: '2026-12-01 10:00:00',
+        }],
+        total: 1,
+      });
+      return;
     }
     if (url.pathname === '/api/festivals') { await json(FESTIVALS.map(name => ({ name, slug: name.toLowerCase().replace(/\s+/g, '-'), logo: '', date: '2026', description: 'Synthetic fixture festival', stages: [] }))); return; }
     if (url.pathname === '/api/discover/djs') { await json({ djs: Array.from({ length: 8 }, (_, i) => ({ dj_name: `Fixture DJ ${String(i + 1).padStart(2, '0')}`, liveset_count: 2 + i, genres: 'Techno, House' })) }); return; }
