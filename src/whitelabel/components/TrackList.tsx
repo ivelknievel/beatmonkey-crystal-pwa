@@ -1,5 +1,13 @@
 import { useRef, useState, type PointerEvent } from 'react';
 import type { SetInfo, TrackCue } from '../../types';
+import { formatTime } from '../../utils/format';
+import {
+  cueMomentLookupKey,
+  findFavouriteMoment,
+  useFavouriteActions,
+  type FavouriteMomentInput,
+  type FavouriteTrack,
+} from '../data/favourites';
 import { shareRecording } from '../lib/shareRecording';
 import {
   SWIPE_AXIS_RATIO, SWIPE_THRESHOLD_PX, buildSpotifySearchUrl, buildTrackShareText, clampSwipeOffset,
@@ -7,7 +15,7 @@ import {
 } from '../lib/wlLogic';
 import { useWlUiStore } from '../state/wlUiStore';
 import { ActionSheet } from './ActionSheet';
-import { IconMore, IconPlay, IconShare, IconSpotify } from './icons';
+import { IconHeart, IconMore, IconPlay, IconShare, IconSpotify } from './icons';
 
 interface TrackListProps {
   set: SetInfo;
@@ -20,6 +28,14 @@ interface TrackListProps {
   /** Accessible list name; defaults to "Tracklist, N tracks". */
   label?: string;
   showHint?: boolean;
+  /** Already-favourited moment keys (Set of `setId:startSec` or server moment keys, or Map from lookup key -> moment_key). */
+  favouriteMomentKeys?: ReadonlySet<string> | ReadonlyMap<string, string>;
+  /** Loaded favourite track moments for resolving server moment_keys and pressed state. */
+  favouriteTracks?: readonly FavouriteTrack[] | null;
+  /** Optional favourite toggle handler; falls back to internal `useFavouriteActions()`. */
+  onToggleFavourite?: (input: FavouriteMomentInput, existingMomentKey?: string | null) => Promise<boolean | void> | void;
+  /** Key currently being saved (disables that row's heart button while in flight). */
+  savingFavouriteKey?: string | null;
 }
 
 /** Direction decided for WL (vooronderzoek §5): swipe LEFT = share, swipe RIGHT = Spotify search. */
@@ -34,8 +50,26 @@ export function openSpotifySearch(track: TrackCue, toast: (m: string) => void) {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-function TrackRow({ set, track, n, isCurrent, onPlayFrom, onMenu }: {
-  set: SetInfo; track: TrackCue; n: number; isCurrent: boolean; onPlayFrom: () => void; onMenu: () => void;
+function TrackRow({
+  set,
+  track,
+  n,
+  isCurrent,
+  isFavourited,
+  isSavingFavourite,
+  onPlayFrom,
+  onToggleFavourite,
+  onMenu,
+}: {
+  set: SetInfo;
+  track: TrackCue;
+  n: number;
+  isCurrent: boolean;
+  isFavourited: boolean;
+  isSavingFavourite: boolean;
+  onPlayFrom: () => void;
+  onToggleFavourite: () => void;
+  onMenu: () => void;
 }) {
   const toast = useWlUiStore(s => s.showToast);
   const [dx, setDx] = useState(0);
@@ -45,7 +79,7 @@ function TrackRow({ set, track, n, isCurrent, onPlayFrom, onMenu }: {
   const label = id ? 'ID – ID' : `${track.artist ? `${track.artist} – ` : ''}${track.title}`;
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('.more')) return;
+    if ((e.target as HTMLElement).closest('.more, .fav')) return;
     g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, mode: 'pending' };
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -90,6 +124,20 @@ function TrackRow({ set, track, n, isCurrent, onPlayFrom, onMenu }: {
             <span className="ar">{id ? `Unknown track ${n}` : track.artist}</span>
           </span>
         </button>
+        <button
+          type="button"
+          className={`fav ${isFavourited ? 'on' : ''}`}
+          aria-pressed={isFavourited}
+          aria-label={isFavourited ? `Remove ${label} from favourite tracks` : `Save ${label} to favourite tracks`}
+          disabled={isSavingFavourite}
+          onPointerDown={e => e.stopPropagation()}
+          onClick={e => {
+            e.stopPropagation();
+            onToggleFavourite();
+          }}
+        >
+          <IconHeart filled={isFavourited} />
+        </button>
         <button type="button" className="more" aria-label={`More actions: ${label}`} aria-haspopup="dialog" onClick={onMenu}><IconMore /></button>
         {isCurrent && <span className="curbar" aria-hidden="true" />}
       </div>
@@ -97,18 +145,92 @@ function TrackRow({ set, track, n, isCurrent, onPlayFrom, onMenu }: {
   );
 }
 
-export function TrackList({ set, tracks, currentIndex, onPlayFrom, numbers, label, showHint = true }: TrackListProps) {
+export function TrackList({
+  set,
+  tracks,
+  currentIndex,
+  onPlayFrom,
+  numbers,
+  label,
+  showHint = true,
+  favouriteMomentKeys,
+  favouriteTracks,
+  onToggleFavourite,
+  savingFavouriteKey,
+}: TrackListProps) {
   const toast = useWlUiStore(s => s.showToast);
+  const fallbackFav = useFavouriteActions();
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const menuTrack = menuFor !== null ? tracks[menuFor] : null;
+  const activeSavingKey = savingFavouriteKey ?? fallbackFav.savingKey;
+
+  const resolveMomentMatch = (track: TrackCue): { favourited: boolean; momentKey: string | null; lookupKey: string } => {
+    const startSec = Math.max(0, Math.floor(track.timeSec));
+    const lookupKey = cueMomentLookupKey(set.id, startSec);
+    const matched = findFavouriteMoment(favouriteTracks, set.id, startSec, track.artist, track.title);
+    if (matched) {
+      return { favourited: true, momentKey: matched.momentKey || null, lookupKey };
+    }
+    if (favouriteMomentKeys instanceof Map) {
+      const key = favouriteMomentKeys.get(lookupKey) ?? null;
+      return { favourited: key !== null, momentKey: key, lookupKey };
+    }
+    if (favouriteMomentKeys instanceof Set) {
+      const has = favouriteMomentKeys.has(lookupKey);
+      return { favourited: has, momentKey: has ? lookupKey : null, lookupKey };
+    }
+    return { favourited: false, momentKey: null, lookupKey };
+  };
+
+  const handleToggleFavourite = async (track: TrackCue) => {
+    const { favourited, momentKey } = resolveMomentMatch(track);
+    const startSec = Math.max(0, Math.floor(track.timeSec));
+    const remix = (track as TrackCue & { remix?: string }).remix;
+    const payload: FavouriteMomentInput = {
+      set_id: set.id,
+      start_seconds: startSec,
+      artist: track.artist,
+      title: track.title,
+      ...(remix ? { remix } : {}),
+      display_time: formatTime(track.timeSec),
+      set_title: set.title,
+      dj_name: set.artist,
+    };
+    try {
+      const action = onToggleFavourite ?? fallbackFav.toggle;
+      const result = await action(payload, momentKey);
+      if (result === false || (result === undefined && favourited)) {
+        toast('Removed from favourite tracks');
+      } else {
+        toast('Saved to favourite tracks');
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not update favourite track');
+    }
+  };
+
   return (
     <>
       {showHint && <p className="kicker swipe-hint">← swipe to share · swipe right for Spotify → · or use ⋯</p>}
       <ol className="tl" aria-label={label ?? `Tracklist, ${tracks.length} tracks`}>
-        {tracks.map((t, i) => (
-          <TrackRow key={`${numbers?.[i] ?? i}-${t.timeSec}`} set={set} track={t} n={numbers?.[i] ?? i + 1} isCurrent={i === currentIndex}
-            onPlayFrom={() => onPlayFrom(t)} onMenu={() => setMenuFor(i)} />
-        ))}
+        {tracks.map((t, i) => {
+          const match = resolveMomentMatch(t);
+          const isSaving = activeSavingKey !== null && (activeSavingKey === match.momentKey || activeSavingKey === match.lookupKey);
+          return (
+            <TrackRow
+              key={`${numbers?.[i] ?? i}-${t.timeSec}`}
+              set={set}
+              track={t}
+              n={numbers?.[i] ?? i + 1}
+              isCurrent={i === currentIndex}
+              isFavourited={match.favourited}
+              isSavingFavourite={isSaving}
+              onPlayFrom={() => onPlayFrom(t)}
+              onToggleFavourite={() => void handleToggleFavourite(t)}
+              onMenu={() => setMenuFor(i)}
+            />
+          );
+        })}
       </ol>
       {menuTrack && (
         <ActionSheet

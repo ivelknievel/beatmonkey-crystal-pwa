@@ -10,8 +10,8 @@
 }
 @keyframes wlBoothIn { from { transform: translateY(105%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .wl-app .booth { animation: none; } }
-/* Stacking for the booth rows only; overlays (.scrim/.sheet/.biosheet/.viz-overlay) keep their absolute positioning. */
-.wl-app .booth > :where(:not(.scrim, .sheet, .biosheet, .viz-overlay)) { position: relative; z-index: 1; }
+/* Stacking for the booth rows only; overlays (.scrim/.sheet/.biosheet/.viz-overlay/.wl-dialog) keep their absolute positioning. */
+.wl-app .booth > :where(:not(.scrim, .sheet, .biosheet, .viz-overlay, .wl-dialog)) { position: relative; z-index: 1; }
 .wl-app .booth .bgart { position: absolute; inset: -40px; background-size: cover; background-position: center; filter: blur(40px) saturate(1.3); opacity: .22; z-index: 0; pointer-events: none; }
 .wl-app .booth :focus-visible { outline-color: var(--wl-yellow); }
 
@@ -179,3 +179,30 @@
 .wl-app .booth .bio-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--wl-row-line); }
 .wl-app .booth .bio-section .k { font: 700 10px var(--f-mono); letter-spacing: 1.3px; color: var(--wl-ink3); margin-bottom: 4px; }
 .wl-app .booth .bio-section p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--wl-ink2); }
+
+/* booth modal dialogs (Artist first, Add/Replace tracklist) */
+.wl-app .booth .wl-dialog {
+  position: absolute; left: 16px; right: 16px; top: 50%; transform: translateY(-50%); z-index: 84;
+  background: var(--wl-paper); color: var(--wl-ink); border-radius: 18px; padding: 20px;
+  border: 1.5px solid var(--wl-ink); box-shadow: 0 24px 48px rgba(0,0,0,.55);
+  max-height: calc(100% - 48px); overflow-y: auto;
+}
+.wl-app .booth .wl-dialog :focus-visible { outline-color: var(--wl-blue); }
+.wl-app .booth .wl-dialog-k { font: 700 9.5px var(--f-mono); letter-spacing: 1.4px; color: var(--wl-pink-text); }
+.wl-app .booth .wl-dialog h2 { font-family: var(--f-stamp); font-weight: 400; font-size: 23px; line-height: 1.05; text-transform: uppercase; margin: 4px 0 8px; }
+.wl-app .booth .wl-dialog p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; color: var(--wl-ink2); }
+.wl-app .booth .wl-dialog-meta { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--wl-paper2); border: 1px solid var(--wl-row-line); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.wl-app .booth .wl-dialog-meta > div { display: flex; gap: 8px; align-items: baseline; }
+.wl-app .booth .wl-dialog-meta dt { font: 700 10.5px var(--f-mono); text-transform: uppercase; letter-spacing: .8px; color: var(--wl-ink3); flex: none; }
+.wl-app .booth .wl-dialog-meta dd { margin: 0; font-weight: 700; color: var(--wl-ink); min-width: 0; overflow-wrap: anywhere; }
+.wl-app .booth .wl-dialog-err { color: var(--wl-pink-text); font-weight: 700; font-size: 12.5px; margin-top: 8px; }
+.wl-app .booth .wl-dialog-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.wl-app .booth .wl-dialog-actions .btn-ink,
+.wl-app .booth .wl-dialog-actions .btn-line { width: 100%; }
+
+/* track identification sheet */
+.wl-app .booth .identify-result { padding: 8px 0 6px; }
+.wl-app .booth .identify-track { font-family: var(--f-stamp); font-size: 22px; line-height: 1.15; text-transform: uppercase; color: var(--wl-ink); }
+.wl-app .booth .identify-album { font-size: 13.5px; color: var(--wl-ink2); margin-top: 6px; }
+.wl-app .booth .identify-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.wl-app .booth .identify-actions a.btn-ink { text-decoration: none; }

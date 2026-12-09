@@ -17,8 +17,19 @@ import { ActionSheet } from '../ActionSheet';
 import { IconDown, IconList, IconMore, IconPause, IconPlay, IconShare, IconX } from '../icons';
 import { TurntablePlatter } from './TurntablePlatter';
 import { OverviewWaveform } from './OverviewWaveform';
+import {
+  fetchRecordingSource,
+  reportTracklist,
+  youtubeMomentUrl,
+  youtubeSearchUrl,
+  type ArtistCheck,
+} from '../../lib/wlActions';
 import { BoothTracklistSheet } from './BoothTracklistSheet';
 import { ArtistBioSheet } from './ArtistBioSheet';
+import { ArtistGateDialog } from './ArtistGateDialog';
+import { IdentifySheet } from './IdentifySheet';
+import { ManualTracklistDialog } from './ManualTracklistDialog';
+import { isOfflineSaved, saveOfflineSet } from '../../lib/offline';
 import { readPlayhead, usePlayhead } from './playhead';
 import './booth.css';
 
@@ -149,7 +160,13 @@ export function BoothPlayer() {
   const [vizKey, setVizKey] = useState(0);
   const [VizComponent, setVizComponent] = useState(() => InitialBoothVisualizer);
   const [bioOpen, setBioOpen] = useState(false);
+  const [identifyOpen, setIdentifyOpen] = useState(false);
+  const [manualTracklistOpen, setManualTracklistOpen] = useState(false);
+  const [artistGate, setArtistGate] = useState<ArtistCheck | null>(null);
+  const [offlineSaved, setOfflineSaved] = useState(false);
+  const [offlineBusy, setOfflineBusy] = useState(false);
   const [undo, setUndo] = useState<{ t: number; key: number } | null>(null);
+  useEffect(() => { if (set) setOfflineSaved(isOfflineSaved(set.id)); }, [set?.id]);
   const rootRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const vizBtnRef = useRef<HTMLButtonElement>(null);
@@ -189,6 +206,9 @@ export function BoothPlayer() {
   const close = useCallback(() => {
     setVizOpen(false);
     setBioOpen(false);
+    setIdentifyOpen(false);
+    setManualTracklistOpen(false);
+    setArtistGate(null);
     setSheet('closed');
     setFullscreen(false);
     // MiniDeck re-mounts after close: hand focus back to it.
@@ -215,7 +235,8 @@ export function BoothPlayer() {
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (rootRef.current?.querySelector('.sheet[role="dialog"]')) return; // an action sheet handles its own Esc
+      // Child dialogs and action sheets handle their own Esc.
+      if (rootRef.current?.querySelector('.sheet[role="dialog"], .wl-dialog[role="dialog"], .identify-sheet[role="dialog"]')) return;
       e.preventDefault();
       if (vizOpenRef.current) closeViz();
       else if (bioOpenRef.current) closeBio();
@@ -242,6 +263,54 @@ export function BoothPlayer() {
   };
   const share = async (fromNow: boolean) => {
     await shareRecording(set, fromNow ? Math.floor(readPlayhead()) : 0, toast, `${set.artist} – ${set.title}`);
+  };
+  const watchOnYouTube = async () => {
+    const sec = Math.max(0, Math.floor(readPlayhead()));
+    try {
+      const source = await fetchRecordingSource(set);
+      if (source.found && source.youtube_url) {
+        const momentUrl = youtubeMomentUrl(source.youtube_url, sec);
+        if (momentUrl) {
+          window.open(momentUrl, '_blank', 'noopener,noreferrer');
+          return;
+        }
+      }
+      toast('No linked YouTube video found — opening YouTube search');
+      window.open(youtubeSearchUrl(source.search_query || `${set.artist} ${set.title}`), '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not look up YouTube source');
+    }
+  };
+  const handleReportTracklist = async () => {
+    try {
+      const result = await reportTracklist(set);
+      if (result.ok) {
+        toast('Report sent — the tracklist search runs again');
+      } else {
+        setArtistGate(result.gate);
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not send tracklist report');
+    }
+  };
+  const markAsPlayed = () => {
+    if (usePlayerStore.getState().isPlaying) usePlayerStore.getState().pause();
+    if (duration > 0) jump(duration);
+    toast('Marked as played');
+  };
+  const downloadOffline = async () => {
+    if (offlineBusy) return;
+    setOfflineBusy(true);
+    toast('Downloading this set for offline use…');
+    try {
+      await saveOfflineSet(set);
+      setOfflineSaved(true);
+      toast('Saved for offline listening');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not save this set offline');
+    } finally {
+      setOfflineBusy(false);
+    }
   };
 
   const prev = adjacentTrackStart(spans, pos, -1);
@@ -276,7 +345,7 @@ export function BoothPlayer() {
         {isId ? (
           <>
             <div className="t">ID – ID</div>
-            <button type="button" className="idbtn" onClick={() => placeholder('Identify (audio recognition / resolve-id) is not wired in the web booth')}><IconMic /> What is this? Listen along</button>
+            <button type="button" className="idbtn" onClick={() => setIdentifyOpen(true)}><IconMic /> What is this? Listen along</button>
           </>
         ) : (
           <><div className="t">{currentTrack.title}</div><div className="a">{currentTrack.artist}</div></>
@@ -359,16 +428,45 @@ export function BoothPlayer() {
         </button>
       </div>
       <BoothTracklistSheet state={sheet} onState={setSheet} set={set} tracks={tracks} listState={listState} spans={spans}
-        currentIndex={span ? span.index : -1} duration={duration} pos={pos} onPlayFrom={playFrom} />
+        currentIndex={span ? span.index : -1} duration={duration} pos={pos} onPlayFrom={playFrom}
+        onAddTracklist={() => { setSheet('closed'); setManualTracklistOpen(true); }} />
       {menu && (
         <ActionSheet title={set.artist} subtitle={set.title} onClose={() => setMenu(false)} actions={[
           { label: 'Open set sleeve', icon: <IconList width={22} height={22} />, onSelect: openSetPage },
           { label: `Share from ${formatDeckTime(readPlayhead())}`, hint: 'Same share link format as the existing app', icon: <IconShare width={22} height={22} />, onSelect: () => void share(true) },
           { label: 'Share from the start', icon: <IconShare width={22} height={22} />, onSelect: () => void share(false) },
           { label: 'Artist biography', hint: `About ${set.artist}`, onSelect: () => setBioOpen(true) },
+          { label: 'Watch on YouTube', hint: `Open at ${formatDeckTime(readPlayhead())}`, onSelect: () => void watchOnYouTube() },
+          { label: 'Report tracklist', hint: 'Request a fresh tracklist search', onSelect: () => void handleReportTracklist() },
+          { label: tracks.length > 0 ? 'Replace tracklist' : 'Add tracklist', hint: 'Submit a 1001Tracklists or 1001.tl link', onSelect: () => setManualTracklistOpen(true) },
+          {
+            label: offlineSaved ? 'Downloaded for offline' : 'Download for offline',
+            hint: offlineSaved ? 'Stored on this device' : offlineBusy ? 'Downloading…' : 'Save this set to this device',
+            disabled: offlineBusy || offlineSaved,
+            onSelect: () => void downloadOffline(),
+          },
+          { label: 'Mark as played', onSelect: markAsPlayed },
+          { label: 'Start from 0:00', onSelect: () => jump(0) },
         ]} />
       )}
       {bioOpen && <ArtistBioSheet artistName={set.artist} onClose={closeBio} />}
+      {identifyOpen && <IdentifySheet setId={set.id} onClose={() => setIdentifyOpen(false)} />}
+      {artistGate && (
+        <ArtistGateDialog
+          set={set}
+          gate={artistGate}
+          onClose={() => setArtistGate(null)}
+          onToast={toast}
+        />
+      )}
+      {manualTracklistOpen && (
+        <ManualTracklistDialog
+          set={set}
+          hasTracklist={tracks.length > 0}
+          onClose={() => setManualTracklistOpen(false)}
+          onToast={toast}
+        />
+      )}
       {vizOpen && (() => {
         const vizTrackLabel = currentTrack
           ? (isId ? 'ID – ID' : `${currentTrack.artist ? `${currentTrack.artist} – ` : ''}${currentTrack.title}`)

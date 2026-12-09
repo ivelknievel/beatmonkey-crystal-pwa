@@ -4,8 +4,9 @@ import { nextSheetState, type SheetState, type TrackSpan } from '../../lib/booth
 import { isIdTrack } from '../../lib/wlLogic';
 import type { DeckTracklistState } from '../../state/wlUiStore';
 import { TrackList } from '../TrackList';
-import { PlaceholderNote } from '../Placeholder';
+
 import { IconDown, IconUp, IconX } from '../icons';
+import { useFavouriteActions, useFavouriteTracks } from '../../data/favourites';
 import { OverviewWaveform } from './OverviewWaveform';
 
 type Filter = 'all' | 'ids';
@@ -22,16 +23,20 @@ interface Props {
   duration: number;
   pos: number;
   onPlayFrom: (t: TrackCue) => void;
+  /** Opens the manual tracklist dialog when the set has no timestamps yet. */
+  onAddTracklist?: () => void;
 }
 
 /** HANDOFF §4.4 tracklist sheet inside the booth: closed → half → full; mini waveform stays visible at half. */
-export function BoothTracklistSheet({ state, onState, set, tracks, listState, spans, currentIndex, duration, pos, onPlayFrom }: Props) {
+export function BoothTracklistSheet({ state, onState, set, tracks, listState, spans, currentIndex, duration, pos, onPlayFrom, onAddTracklist }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
   const [showSync, setShowSync] = useState(false);
   const [dragDy, setDragDy] = useState(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; y0: number; moved: boolean } | null>(null);
   const open = state !== 'closed';
+  const favourites = useFavouriteTracks(open && tracks.length > 0);
+  const favActions = useFavouriteActions(favourites.reload);
 
   const view = useMemo(() => {
     const all = tracks.map((t, i) => ({ t, i }));
@@ -104,13 +109,24 @@ export function BoothTracklistSheet({ state, onState, set, tracks, listState, sp
           <div className="empty" data-testid="wl-booth-no-tracklist">
             <div className="big">no tracklist yet</div>
             No track timestamps were found for this set, so previous/next track and the track rings are unavailable.
-            <PlaceholderNote title="Add tracklist is not wired.">Submitting a 1001Tracklists link from the web booth has no client contract yet.</PlaceholderNote>
+            <button type="button" className="btn-line" onClick={() => onAddTracklist?.()}>Add tracklist</button>
+            <p className="kicker">Paste a 1001Tracklists or 1001.tl link and the set gets its timestamps.</p>
           </div>
         ) : view.tracks.length === 0 ? (
           <div className="empty"><div className="big">no IDs here</div>Every track in this set is identified.</div>
         ) : (
-          <TrackList set={set} tracks={view.tracks} numbers={view.numbers} currentIndex={view.current} onPlayFrom={onPlayFrom}
-            showHint={false} label={`Booth tracklist, ${view.tracks.length} of ${tracks.length} tracks`} />
+          <TrackList
+            set={set}
+            tracks={view.tracks}
+            numbers={view.numbers}
+            currentIndex={view.current}
+            onPlayFrom={onPlayFrom}
+            favouriteTracks={favourites.tracks}
+            onToggleFavourite={favActions.toggle}
+            savingFavouriteKey={favActions.savingKey}
+            showHint={false}
+            label={`Booth tracklist, ${view.tracks.length} of ${tracks.length} tracks`}
+          />
         )}
         {spans.length < tracks.length && tracks.length > 0 && (
           <p className="kicker sheet-foot">{tracks.length - spans.length} track(s) without a timestamp are not reachable with previous/next.</p>

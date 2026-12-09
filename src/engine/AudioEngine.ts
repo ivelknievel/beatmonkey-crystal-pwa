@@ -128,7 +128,7 @@ function stopVisualization(): void {
 }
 
 export function savePlaybackPosition(): Promise<void> {
-  if (!audio || !currentSongId || /^https?:\/\//.test(currentSongId)) return Promise.resolve();
+  if (!audio || !currentSongId || /^(https?:|blob:)/.test(currentSongId)) return Promise.resolve();
   const pos = clampTime(audio.currentTime);
   if (pos < 10) return Promise.resolve();
   const key = `${generation}:${currentSongId}:${pos}`;
@@ -468,7 +468,8 @@ export const AudioEngine = {
     lastSaveTimestamp = Date.now();
     lastSavedKey = null;
     pendingStartTime = clampTime(startTime, metadata?.duration || 0);
-    audio.src = /^https?:\/\//.test(idOrUrl) ? idOrUrl : getStreamUrl(idOrUrl);
+    // blob: sources come from the White Label offline cache; never rewrite them to a stream URL.
+    audio.src = /^(https?:|blob:)/.test(idOrUrl) ? idOrUrl : getStreamUrl(idOrUrl);
     audio.load();
     if (metadata) updateMediaSessionMetadata(metadata);
     emitState({ status: autoplay ? 'loading' : 'paused', isPlaying: false,

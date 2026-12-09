@@ -252,6 +252,12 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .mini.pink { background: var(--wl-pink); color: #151311; }
 .wl-app .mini.blue { background: var(--wl-blue); color: #fff; }
 .wl-app .row .pbar { position: absolute; left: 18px; bottom: -1px; height: 2px; background: var(--wl-pink); }
+.wl-app .row-fav-item { display: grid; grid-template-columns: 1fr 44px; align-items: center; border-bottom: 1px solid var(--wl-row-line); padding-right: 8px; }
+.wl-app .row-fav-item .row.row-fav { border-bottom: 0; padding-right: 4px; }
+.wl-app .row-fav-del { width: 44px; height: 44px; display: grid; place-items: center; color: var(--wl-ink3); border-radius: 50%; }
+.wl-app .row-fav-del svg { width: 18px; height: 18px; }
+.wl-app .row-fav-del:hover, .wl-app .row-fav-del:active { color: var(--wl-pink-text); }
+.wl-app .fav-error { margin: 0 18px 10px; padding: 8px 12px; border-radius: 8px; border: 1.5px solid var(--wl-pink-text); color: var(--wl-pink-text); font-size: 12.5px; font-weight: 700; }
 .wl-app .row.row-fav { grid-template-columns: 58px 1fr; min-height: 58px; }
 .wl-app .row-fav .t { font: 700 12px var(--f-mono); color: var(--wl-ink2); letter-spacing: .3px; }
 
@@ -289,16 +295,20 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .trk-under svg { width: 20px; height: 20px; }
 .wl-app .trk-under .u-spotify { color: #0d7a3c; }
 .wl-app .trk-under .u-share { color: var(--wl-blue); }
-.wl-app .trk { display: grid; grid-template-columns: 1fr 44px; align-items: center; position: relative; background: var(--wl-paper); touch-action: pan-y; min-height: 56px; transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+.wl-app .trk { display: grid; grid-template-columns: 1fr 40px 44px; align-items: center; position: relative; background: var(--wl-paper); touch-action: pan-y; min-height: 56px; transition: transform .2s cubic-bezier(.2,.8,.2,1); }
 .wl-app .trk-main { display: grid; grid-template-columns: 58px 1fr; gap: 6px; align-items: center; padding: 9px 4px 9px 18px; min-height: 56px; }
 .wl-app .trk .ts { font: 700 12px var(--f-mono); color: var(--wl-ink2); }
 .wl-app .trk-text { min-width: 0; display: block; }
 .wl-app .trk .ti { display: block; font-weight: 700; font-size: 14px; line-height: 1.2; }
 .wl-app .trk .ar { display: block; font-size: 12.5px; color: var(--wl-ink2); margin-top: 1px; }
+.wl-app .trk .fav { width: 40px; height: 44px; display: grid; place-items: center; color: var(--wl-ink3); }
+.wl-app .trk .fav svg { width: 18px; height: 18px; }
+.wl-app .trk .fav.on { color: var(--wl-pink-text); }
 .wl-app .trk .more { width: 44px; height: 44px; display: grid; place-items: center; color: var(--wl-ink2); }
 .wl-app .trk .more svg { width: 20px; height: 20px; }
 .wl-app .trk.cur { background: var(--wl-ink); color: var(--wl-on-ink); }
-.wl-app .trk.cur .ts, .wl-app .trk.cur .ar, .wl-app .trk.cur .more { color: color-mix(in srgb, var(--wl-on-ink) 78%, transparent); }
+.wl-app .trk.cur .ts, .wl-app .trk.cur .ar, .wl-app .trk.cur .more, .wl-app .trk.cur .fav { color: color-mix(in srgb, var(--wl-on-ink) 78%, transparent); }
+.wl-app .trk.cur .fav.on { color: var(--wl-pink); }
 .wl-app .trk.cur .curbar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--wl-pink); }
 .wl-app .trk.id .ti { font-family: var(--f-hand); font-weight: 400; font-size: 17px; letter-spacing: .5px; }
 

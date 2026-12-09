@@ -298,7 +298,7 @@ test('booth: set without tracklist, no artwork — explicit empty states and pla
   await b.getByRole('button', { name: 'Open tracklist (none yet)' }).click();
   const empty = b.getByTestId('wl-booth-no-tracklist');
   await expect(empty).toContainText('no tracklist yet');
-  await expect(empty.getByRole('note')).toContainText('Add tracklist is not wired.');
+  await expect(empty.getByRole('button', { name: 'Add tracklist' })).toBeVisible();
   await page.waitForTimeout(450);
   await bshot(page, info, '17-booth-sheet-empty');
   await b.getByRole('button', { name: 'Close tracklist' }).click();

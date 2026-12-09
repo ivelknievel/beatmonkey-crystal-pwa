@@ -3,6 +3,7 @@ import { findActiveCueIndex } from '../utils/cues';
 import { AudioEngine } from '../engine/AudioEngine';
 import type { ArtistInfo, AudioState, FestivalInfo, PlayerStatus, SetInfo, TrackCue } from '../types';
 import { getAlbum, getStarred, starAlbum, unstarAlbum, getPlayQueue, getCoverUrl } from '../services/subsonic';
+import { offlineBlobForAlbum } from '../whitelabel/lib/offline';
 
 const LIKED_SETS_STORAGE_KEY = 'beatmonkey_liked_sets';
 let accountScope: string | null = null;
@@ -141,6 +142,24 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       status: 'loading', isPlaying: false, error: null, activeCueIndex: -1 });
     try {
       let songId = setInfo.songId || setInfo.id;
+      // Prefer a downloaded copy (White Label Record Bag → Offline). Any failure
+      // falls through to the normal stream lookup below.
+      const offlineUrl = await offlineBlobForAlbum(setInfo.id).catch(() => null);
+      if (offlineUrl) {
+        if (!active()) return;
+        const offlineSet = { ...setInfo, songId: offlineUrl };
+        const offlineQueue = get().queue;
+        const offlineIndex = offlineQueue.findIndex(item => item.id === setInfo.id);
+        set({
+          currentSet: offlineSet,
+          currentSongId: offlineUrl,
+          queue: offlineIndex < 0 ? [...offlineQueue, offlineSet]
+            : offlineQueue.map((item, i) => (i === offlineIndex ? offlineSet : item)),
+          queueIndex: offlineIndex < 0 ? offlineQueue.length : offlineIndex,
+        });
+        await AudioEngine.loadSet(offlineUrl, safePosition(startTime, setInfo.duration), offlineSet);
+        return;
+      }
       const external = /^https?:\/\//.test(setInfo.id);
       if (!external) {
         const data = await getAlbum(setInfo.id);

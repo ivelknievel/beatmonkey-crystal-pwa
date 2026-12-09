@@ -13,6 +13,7 @@ import { useWlUiStore } from '../state/wlUiStore';
 import { useWlPathname, useWlNavigate } from '../state/nav';
 import { SleeveFace, useSleeveStyle, labelBackground, useArtworkOk } from '../components/Sleeve';
 import { TrackList } from '../components/TrackList';
+import { useFavouriteActions, useFavouriteTracks } from '../data/favourites';
 import { IconBack, IconBag, IconPause, IconPlay, IconShare } from '../components/icons';
 
 function useSetById(id: string): { set: WlSet | null; state: 'loading' | 'ready' | 'missing' } {
@@ -83,6 +84,8 @@ export function SetScreen() {
   }, [startAt, set, id, startedFromLink]);
 
   const list = storeTracklist && storeTracklist.length ? storeTracklist : tracks;
+  const favourites = useFavouriteTracks(Boolean(list && list.length > 0));
+  const favActions = useFavouriteActions(favourites.reload);
   const currentIndex = isCurrent ? resolveCurrentTrackIndex(list ?? undefined, currentTime) : -1;
   const ids = (list ?? []).filter(t => isIdTrack(t)).length;
 
@@ -141,7 +144,17 @@ export function SetScreen() {
       <div className="tabs" role="presentation"><span className="tab-on">Tracklist ({list?.length ?? 0})</span></div>
       {list === null && <div className="loader" role="status"><span className="bars"><i /><i /><i /></span>LOOKING UP THE TRACKLIST…</div>}
       {list && list.length === 0 && <div className="empty"><div className="big">no tracklist yet</div>No track timestamps were found for this set.</div>}
-      {list && list.length > 0 && <TrackList set={set} tracks={list} currentIndex={currentIndex} onPlayFrom={playFrom} />}
+      {list && list.length > 0 && (
+        <TrackList
+          set={set}
+          tracks={list}
+          currentIndex={currentIndex}
+          onPlayFrom={playFrom}
+          favouriteTracks={favourites.tracks}
+          onToggleFavourite={favActions.toggle}
+          savingFavouriteKey={favActions.savingKey}
+        />
+      )}
     </div>
   );
 }
