@@ -86,7 +86,13 @@ export function DigScreen() {
     setCrate('random', 0, surprisePick(sets, front?.id) ?? front?.id);
   };
   const openSet = (s: WlSet) => go(`/dig/set/${encodeURIComponent(s.id)}`);
-  const spotlight = festivals[0];
+  // A spotlight may only point at a crate that actually holds sets. `/api/festivals` has no
+  // live route, so the festival list falls back to seeded names; leading with festivals[0]
+  // advertised an empty crate (Awakenings) to real accounts.
+  const spotlight = useMemo(
+    () => festivals.find(f => (bins.find(([name]) => name === f.name)?.[1] ?? 0) > 0) ?? null,
+    [festivals, bins]
+  );
   // The shell holds exactly one deck, so a rendered resume card is one set in progress.
   // Keep the count derived (and pluralised) instead of hardcoding the sentence.
   const inProgressCount = resume ? 1 : 0;
