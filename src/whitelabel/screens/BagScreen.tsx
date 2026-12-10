@@ -11,11 +11,13 @@ type Seg = 'tracks' | 'sets' | 'offline';
 function FavouriteTrackRow({
   track,
   removing,
+  syncing,
   onOpen,
   onRemove,
 }: {
   track: FavouriteTrack;
   removing: boolean;
+  syncing: boolean;
   onOpen: (t: FavouriteTrack) => void;
   onRemove: (momentKey: string) => void;
 }) {
@@ -31,6 +33,7 @@ function FavouriteTrackRow({
           <div className="flags">
             {sub && <span className="mini blue">{sub}</span>}
             {!track.setId && <span className="mini">NO SET</span>}
+            {syncing && <span className="mini sync" data-testid="wl-fav-syncing">SYNC</span>}
           </div>
         </div>
       </button>
@@ -72,7 +75,8 @@ export function BagScreen() {
   const handleRemoveFavourite = async (momentKey: string) => {
     setRemoveError(null);
     try {
-      await favActions.remove(momentKey);
+      const track = favourites.tracks?.find(t => t.momentKey === momentKey);
+      await favActions.remove(momentKey, { setId: track?.setId ?? null, startSeconds: track?.startSeconds ?? null });
     } catch (err) {
       setRemoveError(err instanceof Error ? err.message : 'Could not remove favourite track.');
     }
@@ -116,6 +120,7 @@ export function BagScreen() {
                 key={t.momentKey || `${t.artist}-${t.title}`}
                 track={t}
                 removing={favActions.savingKey === t.momentKey}
+                syncing={t.setId !== null && t.startSeconds !== null && favActions.pendingKeys.has(`${t.setId}:${Math.floor(t.startSeconds > 0 ? t.startSeconds : 0)}`)}
                 onOpen={openFavourite}
                 onRemove={(key) => void handleRemoveFavourite(key)}
               />

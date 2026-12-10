@@ -4,6 +4,7 @@ import './wl.css';
 import { useAuthStore } from '../stores/useAuthStore';
 import { setAccountScope } from '../services/discoveryApi';
 import { createWlRouter } from './router';
+import { offerWlUpdate } from './state/wlUpdate';
 
 /**
  * White Label app identity and service-worker lifecycle.
@@ -36,7 +37,16 @@ async function syncWlServiceWorker(): Promise<void> {
     return;
   }
   try {
-    await navigator.serviceWorker.register(`${WL_BASE}sw.js`, { scope: WL_BASE });
+    const reg = await navigator.serviceWorker.register(`${WL_BASE}sw.js`, { scope: WL_BASE });
+    // A newer build waits for consent (state/wlUpdate.ts) instead of taking over under the user.
+    if (reg.waiting) offerWlUpdate(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const installing = reg.installing;
+      if (!installing) return;
+      installing.addEventListener('statechange', () => {
+        if (installing.state === 'installed') offerWlUpdate(reg.waiting ?? installing);
+      });
+    });
   } catch { /* the app stays installable; offline shell is the only loss */ }
 }
 

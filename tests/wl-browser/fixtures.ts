@@ -122,6 +122,7 @@ export interface Watch {
   bioRequests: string[];
   searchRequests: string[];
   albumListRequests: string[];
+  /** Recorded as `METHOD url` so a spec can tell a POST from a list read. */
   favouriteMomentRequests: string[];
 }
 
@@ -152,6 +153,11 @@ export interface FixtureOptions {
   searchDelayByQuery?: Record<string, number>;
   /** Console errors that a specific test deliberately provokes (e.g. the 500s above). */
   allowConsole?: RegExp[];
+  /**
+   * Favourite moment writes: 'ok' acknowledges and returns the created item, 'error'
+   * answers 500 so the offline outbox keeps the action queued and retries it.
+   */
+  favouriteWrites?: 'ok' | 'error';
 }
 
 export async function fixtures(context: BrowserContext, page: Page, options: FixtureOptions = {}): Promise<Watch> {
@@ -321,8 +327,35 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
       if (method === 'getStarred2') { await sub({ starred2: { album: [ALBUMS[3], ALBUMS[5]].map(({ song: _s, ...a }) => a), song: [] } }); return; }
       await sub({}); return; // savePlayQueue/star/unstar etc.: acknowledged, nothing stored
     }
+    if (url.pathname === '/api/favorites/moments' && req.method() !== 'GET') {
+      watch.favouriteMomentRequests.push(`${req.method()} ${req.url()}`);
+      if (options.favouriteWrites === 'error') { await json({ detail: 'synthetic favourite write failure' }, 500); return; }
+      const body = req.postDataJSON() as Record<string, unknown> | null;
+      await json({
+        item: {
+          moment_key: 'fixture-moment-new',
+          set_id: typeof body?.set_id === 'string' ? body.set_id : ALBUMS[1].id,
+          media_id: null,
+          start_seconds: typeof body?.start_seconds === 'number' ? body.start_seconds : 0,
+          artist: typeof body?.artist === 'string' ? body.artist : 'Fixture Artist',
+          title: typeof body?.title === 'string' ? body.title : 'Fixture Tune',
+          remix: null,
+          display_time: typeof body?.display_time === 'string' ? body.display_time : '0:00',
+          set_title: typeof body?.set_title === 'string' ? body.set_title : ALBUMS[1].name,
+          dj_name: typeof body?.dj_name === 'string' ? body.dj_name : ALBUMS[1].artist,
+          created_at: '2026-12-10 12:00:00',
+        },
+      });
+      return;
+    }
+    if (url.pathname.startsWith('/api/favorites/moments/') && req.method() === 'DELETE') {
+      watch.favouriteMomentRequests.push(`${req.method()} ${req.url()}`);
+      if (options.favouriteWrites === 'error') { await json({ detail: 'synthetic favourite write failure' }, 500); return; }
+      await json({ ok: true });
+      return;
+    }
     if (url.pathname === '/api/favorites/moments') {
-      watch.favouriteMomentRequests.push(req.url());
+      watch.favouriteMomentRequests.push(`${req.method()} ${req.url()}`);
       await json({
         items: [{
           moment_key: 'fixture-moment-1',
@@ -411,4 +444,3 @@ export async function clean(watch: Watch, page: Page) {
   const sw = await page.evaluate(async () => ({ controlled: !!navigator.serviceWorker?.controller, regs: (await navigator.serviceWorker?.getRegistrations?.() ?? []).map(r => r.scope) }));
   expect(sw).toEqual({ controlled: false, regs: [] });
 }
-

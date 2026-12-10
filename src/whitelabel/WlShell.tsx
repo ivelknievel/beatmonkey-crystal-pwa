@@ -13,6 +13,9 @@ import { MiniDeck } from './components/MiniDeck';
 import { BoothPlayer } from './components/booth/BoothPlayer';
 import { WlLogin } from './screens/WlLogin';
 import { wlGoogleCallbackPath } from './googleAuth';
+import { startFavouriteSync } from './data/favourites';
+import { outboxSummary, retryFavouriteOutbox, useFavouriteOutbox } from './data/favouriteOutbox';
+import { applyWlUpdate, dismissWlUpdate, useWlUpdateStore } from './state/wlUpdate';
 
 /** Same session lifecycle as the production RootLayout (focus/visibility re-check, token expiry). */
 function useSessionLifecycle(isAuthCallback: boolean) {
@@ -78,7 +81,7 @@ function DevSidePanel() {
       <h2>Placeholder / not wired</h2>
       <p>Spotlight feed badge, offline audio, notifications; in the booth: cast, identify, add tracklist, synthesised overview waveform.</p>
       <h2>Isolation</h2>
-      <p>No service worker, no manifest, own scope. Never touches <code>/app/</code> caches.</p>
+      <p>Dev and <code>/wl-dev/</code> never register a worker. The deployed build owns its own scoped worker and manifest and never touches <code>/app/</code> caches.</p>
     </aside>
   );
 }
@@ -94,11 +97,23 @@ export function WlShell() {
   const theme = useWlUiStore(s => s.theme);
   const rememberPath = useWlUiStore(s => s.rememberPath);
   const toast = useWlUiStore(s => s.toast);
+  const showToast = useWlUiStore(s => s.showToast);
   const pathname = stripBase(useRouterState({ select: s => s.location.pathname }));
   const mainRef = useRef<HTMLElement>(null);
   const vars = useMemo(() => paletteToCssVars(WL_THEMES[theme]), [theme]);
+  const accountScope = useAuthStore(s => s.accountScope);
+  const outbox = useFavouriteOutbox();
+  const outboxCounts = outboxSummary(outbox);
+  const updateReady = useWlUpdateStore(s => s.ready);
+  const updateDeferred = useWlUpdateStore(s => s.deferred);
   useWlLibraryLoader(isAuthenticated);
   useDeckTracklist();
+
+  // Durable favourite writes: only for a signed-in session, scoped to that account.
+  useEffect(() => {
+    if (!isAuthenticated || isAuthCallback) return;
+    startFavouriteSync(accountScope);
+  }, [isAuthenticated, accountScope, isAuthCallback]);
 
   useEffect(() => { rememberPath(pathname); mainRef.current?.scrollTo({ top: 0 }); }, [pathname, rememberPath]);
   useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', WL_THEMES[theme].paper); }, [theme]);
@@ -119,6 +134,21 @@ export function WlShell() {
       <TabBar onReselect={() => mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' })} />
       </div>
       {boothOpen && <BoothPlayer />}
+      {updateReady && (
+        <div className="wl-banner update" role="status" data-testid="wl-update-banner">
+          <span>{updateDeferred ? 'New version ready — reloads when playback stops' : 'New version ready'}</span>
+          <button type="button" className="btn-line" onClick={() => {
+            if (applyWlUpdate() === 'deferred') showToast('New version reloads when playback stops');
+          }}>Reload</button>
+          <button type="button" className="btn-line" onClick={dismissWlUpdate}>Later</button>
+        </div>
+      )}
+      {outboxCounts.failedCount > 0 && (
+        <div className="wl-banner alert" role="alert" data-testid="wl-fav-outbox-banner">
+          <span>{outboxCounts.failedCount} favourite {outboxCounts.failedCount === 1 ? 'change' : 'changes'} not synced</span>
+          <button type="button" className="btn-line" onClick={() => { void retryFavouriteOutbox(); }}>Retry</button>
+        </div>
+      )}
       <div className={`toast ${toast ? 'on' : ''}`} role="status" aria-live="polite">{toast?.message}</div>
     </>
   );

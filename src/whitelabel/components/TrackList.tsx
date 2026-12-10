@@ -36,6 +36,8 @@ interface TrackListProps {
   onToggleFavourite?: (input: FavouriteMomentInput, existingMomentKey?: string | null) => Promise<boolean | void> | void;
   /** Key currently being saved (disables that row's heart button while in flight). */
   savingFavouriteKey?: string | null;
+  /** Lookup keys whose favourite write is queued for the server (offline outbox). */
+  syncingFavouriteKeys?: ReadonlySet<string>;
 }
 
 /** Direction decided for WL (vooronderzoek §5): swipe LEFT = share, swipe RIGHT = Spotify search. */
@@ -56,7 +58,7 @@ function TrackRow({
   n,
   isCurrent,
   isFavourited,
-  isSavingFavourite,
+  isSyncing,
   onPlayFrom,
   onToggleFavourite,
   onMenu,
@@ -66,7 +68,7 @@ function TrackRow({
   n: number;
   isCurrent: boolean;
   isFavourited: boolean;
-  isSavingFavourite: boolean;
+  isSyncing: boolean;
   onPlayFrom: () => void;
   onToggleFavourite: () => void;
   onMenu: () => void;
@@ -126,10 +128,10 @@ function TrackRow({
         </button>
         <button
           type="button"
-          className={`fav ${isFavourited ? 'on' : ''}`}
+          className={`fav ${isFavourited ? 'on' : ''} ${isSyncing ? 'sync' : ''}`}
           aria-pressed={isFavourited}
-          aria-label={isFavourited ? `Remove ${label} from favourite tracks` : `Save ${label} to favourite tracks`}
-          disabled={isSavingFavourite}
+          aria-label={`${isFavourited ? `Remove ${label} from favourite tracks` : `Save ${label} to favourite tracks`}${isSyncing ? ' (waiting to sync)' : ''}`}
+          data-sync={isSyncing ? '1' : undefined}
           onPointerDown={e => e.stopPropagation()}
           onClick={e => {
             e.stopPropagation();
@@ -157,12 +159,14 @@ export function TrackList({
   favouriteTracks,
   onToggleFavourite,
   savingFavouriteKey,
+  syncingFavouriteKeys,
 }: TrackListProps) {
   const toast = useWlUiStore(s => s.showToast);
   const fallbackFav = useFavouriteActions();
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const menuTrack = menuFor !== null ? tracks[menuFor] : null;
   const activeSavingKey = savingFavouriteKey ?? fallbackFav.savingKey;
+  const activeSyncingKeys = syncingFavouriteKeys ?? fallbackFav.pendingKeys;
 
   const resolveMomentMatch = (track: TrackCue): { favourited: boolean; momentKey: string | null; lookupKey: string } => {
     const startSec = Math.max(0, Math.floor(track.timeSec));
@@ -216,6 +220,7 @@ export function TrackList({
         {tracks.map((t, i) => {
           const match = resolveMomentMatch(t);
           const isSaving = activeSavingKey !== null && (activeSavingKey === match.momentKey || activeSavingKey === match.lookupKey);
+          const isSyncing = activeSyncingKeys.has(match.lookupKey);
           return (
             <TrackRow
               key={`${numbers?.[i] ?? i}-${t.timeSec}`}
@@ -224,7 +229,7 @@ export function TrackList({
               n={numbers?.[i] ?? i + 1}
               isCurrent={i === currentIndex}
               isFavourited={match.favourited}
-              isSavingFavourite={isSaving}
+              isSyncing={isSyncing || isSaving}
               onPlayFrom={() => onPlayFrom(t)}
               onToggleFavourite={() => void handleToggleFavourite(t)}
               onMenu={() => setMenuFor(i)}

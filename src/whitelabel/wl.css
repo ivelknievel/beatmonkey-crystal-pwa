@@ -304,6 +304,11 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .trk .fav { width: 40px; height: 44px; display: grid; place-items: center; color: var(--wl-ink3); }
 .wl-app .trk .fav svg { width: 18px; height: 18px; }
 .wl-app .trk .fav.on { color: var(--wl-pink-text); }
+/* Queued favourite write (offline outbox): the heart stays tappable, it just pulses. */
+.wl-app .trk .fav.sync::after { content: ''; position: absolute; width: 5px; height: 5px; margin: -22px 0 0 22px; border-radius: 50%; background: var(--wl-blue); animation: wl-sync-pulse 1.1s ease-in-out infinite; }
+.wl-app .trk .fav.sync { position: relative; }
+@keyframes wl-sync-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.wl-app .mini.sync { background: var(--wl-blue); color: #fff; }
 .wl-app .trk .more { width: 44px; height: 44px; display: grid; place-items: center; color: var(--wl-ink2); }
 .wl-app .trk .more svg { width: 20px; height: 20px; }
 .wl-app .trk.cur { background: var(--wl-ink); color: var(--wl-on-ink); }
@@ -327,6 +332,12 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .sheet-cancel { width: 100%; margin-top: 14px; }
 .wl-app .toast { position: absolute; left: 12px; right: 12px; bottom: calc(142px + env(safe-area-inset-bottom, 0px)); z-index: 95; background: var(--wl-ink); color: var(--wl-on-ink); border-radius: 14px; padding: 12px 14px; font-size: 13px; transform: translateY(20px); opacity: 0; pointer-events: none; transition: .28s; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .wl-app .toast.on { transform: none; opacity: 1; }
+/* Persistent banners: unsynced favourite writes and a waiting app update. */
+.wl-app .wl-banner { position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; z-index: 96; display: flex; align-items: center; gap: 8px; padding: 9px 10px 9px 12px; border-radius: 12px; border: 1.5px solid var(--wl-ink); background: var(--wl-paper); box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 12.5px; font-weight: 700; }
+.wl-app .wl-banner span { flex: 1; min-width: 0; }
+.wl-app .wl-banner.alert { border-color: var(--wl-pink-text); color: var(--wl-pink-text); }
+.wl-app .wl-banner.update { border-color: var(--wl-blue); }
+.wl-app .wl-banner .btn-line { padding: 5px 10px; font-size: 12px; white-space: nowrap; }
 
 /* ---------- studio ---------- */
 .wl-app .profile { display: flex; align-items: center; gap: 14px; margin: 8px 18px 0; }
