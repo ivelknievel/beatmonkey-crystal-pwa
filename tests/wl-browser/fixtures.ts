@@ -124,6 +124,8 @@ export interface Watch {
   albumListRequests: string[];
   /** Recorded as `METHOD url` so a spec can tell a POST from a list read. */
   favouriteMomentRequests: string[];
+  importRequests: Array<{ method: string; pathname: string; body: unknown }>;
+  bugReportRequests: Array<{ method: string; pathname: string; hasAuth: boolean; body: unknown }>;
 }
 
 export interface FixtureOptions {
@@ -164,6 +166,7 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
   const watch: Watch = {
     leaks: [], external: [], appScope: [], pageErrors: [], consoleErrors: [],
     bioRequests: [], searchRequests: [], albumListRequests: [], favouriteMomentRequests: [],
+    importRequests: [], bugReportRequests: [],
   };
   page.on('response', r => {
     const u = new URL(r.url());
@@ -467,6 +470,37 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
         song_id: album?.song[0]?.id ?? null,
         album_id: albumId,
       });
+      return;
+    }
+    if (url.pathname === '/api/youtube/download' && req.method() === 'POST') {
+      const body = req.postDataJSON() as Record<string, unknown> | null;
+      watch.importRequests.push({ method: req.method(), pathname: url.pathname, body });
+      await json({ job_id: 'fx-yt-job-1', status: 'queued' }, 202);
+      return;
+    }
+    if (url.pathname.startsWith('/api/youtube/download/job/') && req.method() === 'GET') {
+      const jobId = decodeURIComponent(url.pathname.slice('/api/youtube/download/job/'.length));
+      watch.importRequests.push({ method: req.method(), pathname: url.pathname, body: null });
+      await json({ job_id: jobId, status: 'completed' });
+      return;
+    }
+    if (url.pathname === '/api/soundcloud/jobs' && req.method() === 'POST') {
+      const body = req.postDataJSON() as Record<string, unknown> | null;
+      watch.importRequests.push({ method: req.method(), pathname: url.pathname, body });
+      await json({ job_id: 'fx-sc-job-1', status: 'queued' }, 202);
+      return;
+    }
+    if (url.pathname.startsWith('/api/soundcloud/jobs/') && req.method() === 'GET') {
+      const jobId = decodeURIComponent(url.pathname.slice('/api/soundcloud/jobs/'.length));
+      watch.importRequests.push({ method: req.method(), pathname: url.pathname, body: null });
+      await json({ job_id: jobId, status: 'completed' });
+      return;
+    }
+    if (url.pathname === '/api/bugreport' && req.method() === 'POST') {
+      const body = req.postDataJSON() as Record<string, unknown> | null;
+      const hasAuth = Boolean(req.headers()['authorization']);
+      watch.bugReportRequests.push({ method: req.method(), pathname: url.pathname, hasAuth, body });
+      await json({ status: 'ok', report_id: 101 });
       return;
     }
     await json({ detail: 'No synthetic fixture for this endpoint' }, 404);

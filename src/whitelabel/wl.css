@@ -406,6 +406,16 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .devinfo { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 4px 0 10px; font-size: 12.5px; }
 .wl-app .devinfo dt { font: 700 10px var(--f-mono); letter-spacing: 1px; color: var(--wl-ink3); text-transform: uppercase; padding-top: 2px; }
 .wl-app .devinfo dd { margin: 0; color: var(--wl-ink2); }
+.wl-app .studio-form { clear: both; display: flex; flex-direction: column; gap: 8px; padding: 6px 0 12px; }
+.wl-app .studio-label { font: 700 10.5px var(--f-mono); letter-spacing: 1.2px; text-transform: uppercase; color: var(--wl-ink2); }
+.wl-app .studio-form .field { margin-top: 0; }
+.wl-app .studio-textarea { height: auto; min-height: 92px; padding: 10px 14px; resize: vertical; font: inherit; line-height: 1.4; }
+.wl-app .studio-hint { margin: 0; font: 700 11px var(--f-mono); color: var(--wl-ink3); }
+.wl-app .studio-hint.ok { color: var(--wl-blue); }
+.wl-app .studio-actions { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+.wl-app .studio-status { margin: 2px 0 0; font-size: 12.5px; color: var(--wl-ink2); min-height: 1.35em; }
+.wl-app .studio-status.err { color: var(--wl-pink-text); font-weight: 700; }
+.wl-app .studio-status.ok { color: var(--wl-ink); font-weight: 700; }
 
 /* ---------- login ---------- */
 .wl-app .login { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top, 0px) + 48px) 26px 30px; }
