@@ -437,6 +437,16 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
       });
       return;
     }
+    if (url.pathname === '/api/identify-by-album' && req.method() === 'POST') {
+      await json({
+        success: true,
+        artist: 'Fixture Identified Artist',
+        title: 'Fixture Identified Track',
+        album: 'Fixture White Label EP',
+        spotify_url: 'https://open.spotify.com/track/fixture-id-01',
+      });
+      return;
+    }
     if (url.pathname === '/api/recording/source') {
       // Set page menu: a verified video for the playing album, a search query otherwise.
       const albumId = url.searchParams.get('album_id') ?? '';

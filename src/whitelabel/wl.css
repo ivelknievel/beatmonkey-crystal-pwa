@@ -331,6 +331,25 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .listbtn .tx { flex: 1; }
 .wl-app .listbtn .tx small { display: block; color: var(--wl-ink3); font-size: 12px; }
 .wl-app .sheet-cancel { width: 100%; margin-top: 14px; }
+.wl-app .biosheet {
+  position: fixed; left: 0; right: 0; bottom: 0; max-height: 82%; z-index: 82;
+  background: var(--wl-paper); color: var(--wl-ink); border-radius: 20px 20px 0 0;
+  display: flex; flex-direction: column; box-shadow: 0 -20px 40px rgba(0,0,0,.5);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+}
+.wl-app .biosheet :focus-visible { outline-color: var(--wl-blue); }
+.wl-app .biosheet-hd { display: flex; align-items: flex-start; gap: 8px; padding: 16px 12px 10px 20px; border-bottom: 1.5px solid var(--wl-ink); }
+.wl-app .biosheet-title { flex: 1; min-width: 0; }
+.wl-app .biosheet-title .k { font: 700 9.5px var(--f-mono); letter-spacing: 1.4px; color: var(--wl-pink-text); }
+.wl-app .biosheet-title h2 { font-family: var(--f-stamp); font-weight: 400; font-size: 24px; line-height: 1.05; text-transform: uppercase; margin: 4px 0 0; }
+.wl-app .biosheet-title .sub { font-size: 12.5px; color: var(--wl-ink2); margin-top: 2px; }
+.wl-app .biosheet-hd .iconbtn { color: var(--wl-ink); }
+.wl-app .biosheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 20px 20px; overscroll-behavior: contain; }
+.wl-app .identify-result { padding: 8px 0 6px; }
+.wl-app .identify-track { font-family: var(--f-stamp); font-size: 22px; line-height: 1.15; text-transform: uppercase; color: var(--wl-ink); }
+.wl-app .identify-album { font-size: 13.5px; color: var(--wl-ink2); margin-top: 6px; }
+.wl-app .identify-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.wl-app .identify-actions a.btn-ink { text-decoration: none; }
 .wl-app .toast { position: absolute; left: 12px; right: 12px; bottom: calc(142px + env(safe-area-inset-bottom, 0px)); z-index: 95; background: var(--wl-ink); color: var(--wl-on-ink); border-radius: 14px; padding: 12px 14px; font-size: 13px; transform: translateY(20px); opacity: 0; pointer-events: none; transition: .28s; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .wl-app .toast.on { transform: none; opacity: 1; }
 /* Persistent banners: unsynced favourite writes and a waiting app update. */

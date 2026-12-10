@@ -85,6 +85,16 @@ test('swipe decisions: left = share, right = Spotify, axis lock, IDs never Spoti
   assert.equal(L.buildTrackShareText({ title: 'ID', artist: 'ID', timeSec: 90 }, 'DJ', 'Set'), 'An unreleased ID · at 1:30 in DJ – Set');
 });
 
+test('transitionStartSeconds: mix + 10 s before track start, absent when mix <= 0, never below 0', () => {
+  assert.equal(L.transitionStartSeconds({ start: 600, mix: 30 }), 560);
+  assert.equal(L.transitionStartSeconds({ start: 600, mix: 0 }), null);
+  assert.equal(L.transitionStartSeconds({ start: 600, mix: -5 }), null);
+  assert.equal(L.transitionStartSeconds(null), null);
+  assert.equal(L.transitionStartSeconds(undefined), null);
+  assert.equal(L.transitionStartSeconds({ start: 20, mix: 30 }), 0);
+  assert.equal(L.transitionStartSeconds({ start: 0, mix: 15 }), 0);
+});
+
 test('crate transform follows HANDOFF §5.1', () => {
   assert.deepEqual(L.crateSleeveTransform(0), { transform: 'translateY(0px) translateZ(0px) rotateX(-4deg)', opacity: 1, zIndex: 100, brightness: 1 });
   const flipped = L.crateSleeveTransform(-1);

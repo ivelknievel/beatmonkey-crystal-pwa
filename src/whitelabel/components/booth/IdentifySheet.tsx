@@ -6,6 +6,8 @@ import { readPlayhead } from './playhead';
 
 interface IdentifySheetProps {
   setId: string;
+  /** Optional explicit offset in seconds; wins over `readPlayhead()` when provided. */
+  offsetSec?: number;
   onClose: () => void;
 }
 
@@ -15,10 +17,10 @@ type IdentifyState =
   | { status: 'error'; message: string };
 
 /**
- * Modal sheet that identifies the track playing at the current playhead via
- * POST /api/identify-by-album.
+ * Modal sheet that identifies the track playing at the given offset (or current playhead)
+ * via POST /api/identify-by-album.
  */
-export function IdentifySheet({ setId, onClose }: IdentifySheetProps) {
+export function IdentifySheet({ setId, offsetSec: explicitOffsetSec, onClose }: IdentifySheetProps) {
   const sheetRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -26,9 +28,21 @@ export function IdentifySheet({ setId, onClose }: IdentifySheetProps) {
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  const [offsetSec, setOffsetSec] = useState(() => Math.max(0, Math.floor(readPlayhead())));
+  const resolveOffset = () => {
+    const raw = explicitOffsetSec !== undefined && Number.isFinite(explicitOffsetSec)
+      ? explicitOffsetSec
+      : readPlayhead();
+    return Math.max(0, Math.floor(raw));
+  };
+  const [offsetSec, setOffsetSec] = useState(resolveOffset);
   const [state, setState] = useState<IdentifyState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (explicitOffsetSec !== undefined && Number.isFinite(explicitOffsetSec)) {
+      setOffsetSec(Math.max(0, Math.floor(explicitOffsetSec)));
+    }
+  }, [explicitOffsetSec]);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -89,7 +103,7 @@ export function IdentifySheet({ setId, onClose }: IdentifySheetProps) {
   }, [setId, offsetSec, attempt]);
 
   const handleRetry = () => {
-    setOffsetSec(Math.max(0, Math.floor(readPlayhead())));
+    setOffsetSec(resolveOffset());
     setState({ status: 'loading' });
     setAttempt((n) => n + 1);
   };

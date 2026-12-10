@@ -9,13 +9,16 @@ import {
   type FavouriteTrack,
 } from '../data/favourites';
 import { shareRecording } from '../lib/shareRecording';
+import type { TrackSpan } from '../lib/boothLogic';
+import { fetchRecordingSource, youtubeMomentUrl, youtubeSearchUrl } from '../lib/wlActions';
 import {
   SWIPE_AXIS_RATIO, SWIPE_THRESHOLD_PX, buildSpotifySearchUrl, buildTrackShareText, clampSwipeOffset,
-  formatDeckTime, isIdTrack, resolveSwipeAction,
+  formatDeckTime, isIdTrack, resolveSwipeAction, transitionStartSeconds,
 } from '../lib/wlLogic';
 import { useWlUiStore } from '../state/wlUiStore';
-import { ActionSheet } from './ActionSheet';
-import { IconHeart, IconMore, IconPlay, IconShare, IconSpotify } from './icons';
+import { ActionSheet, type SheetAction } from './ActionSheet';
+import { IdentifySheet } from './booth/IdentifySheet';
+import { IconHeart, IconMerge, IconMic, IconMore, IconPlay, IconShare, IconSpotify } from './icons';
 
 interface TrackListProps {
   set: SetInfo;
@@ -38,6 +41,10 @@ interface TrackListProps {
   savingFavouriteKey?: string | null;
   /** Lookup keys whose favourite write is queued for the server (offline outbox). */
   syncingFavouriteKeys?: ReadonlySet<string>;
+  /** Track spans for mix-zone / transition playback. */
+  spans?: TrackSpan[];
+  /** Seek and play from an explicit timestamp in seconds (e.g. "Hear the transition"). */
+  onPlayFromSeconds?: (seconds: number) => void;
 }
 
 /** Direction decided for WL (vooronderzoek §5): swipe LEFT = share, swipe RIGHT = Spotify search. */
@@ -50,6 +57,30 @@ export function openSpotifySearch(track: TrackCue, toast: (m: string) => void) {
   const url = buildSpotifySearchUrl(track);
   if (!url) { toast('No Spotify search for an ID track'); return; }
   window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+export async function openYouTubeForTrack(set: SetInfo, track: TrackCue, toast: (m: string) => void) {
+  const popup = window.open('about:blank', '_blank');
+  if (popup) {
+    try { popup.opener = null; } catch { /* ignore */ }
+  }
+  try {
+    const source = await fetchRecordingSource(set);
+    const verified = source.found && source.youtube_url
+      ? youtubeMomentUrl(source.youtube_url, Math.floor(track.timeSec))
+      : '';
+    const targetUrl = verified || youtubeSearchUrl(`${track.artist} ${track.title}`);
+    if (popup && !popup.closed) {
+      popup.location.replace(targetUrl);
+    } else {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
+  } catch (err) {
+    if (popup && !popup.closed) {
+      try { popup.close(); } catch { /* ignore */ }
+    }
+    toast(err instanceof Error ? err.message : 'Could not look up YouTube source');
+  }
 }
 
 function TrackRow({
@@ -160,11 +191,17 @@ export function TrackList({
   onToggleFavourite,
   savingFavouriteKey,
   syncingFavouriteKeys,
+  spans,
+  onPlayFromSeconds,
 }: TrackListProps) {
   const toast = useWlUiStore(s => s.showToast);
   const fallbackFav = useFavouriteActions();
   const [menuFor, setMenuFor] = useState<number | null>(null);
+  const [identifyOffsetSec, setIdentifyOffsetSec] = useState<number | null>(null);
   const menuTrack = menuFor !== null ? tracks[menuFor] : null;
+  const menuOriginalIndex = menuFor !== null ? (numbers ? numbers[menuFor] - 1 : menuFor) : null;
+  const menuSpan = menuOriginalIndex !== null ? spans?.find(s => s.index === menuOriginalIndex) ?? null : null;
+  const menuTransitionStart = transitionStartSeconds(menuSpan);
   const activeSavingKey = savingFavouriteKey ?? fallbackFav.savingKey;
   const activeSyncingKeys = syncingFavouriteKeys ?? fallbackFav.pendingKeys;
 
@@ -237,16 +274,68 @@ export function TrackList({
           );
         })}
       </ol>
-      {menuTrack && (
-        <ActionSheet
-          title={isIdTrack(menuTrack) ? 'ID – ID' : menuTrack.title}
-          subtitle={`${isIdTrack(menuTrack) ? 'Unknown artist' : menuTrack.artist} · at ${formatDeckTime(menuTrack.timeSec)}`}
-          onClose={() => setMenuFor(null)}
-          actions={[
-            { label: 'Play from here', hint: formatDeckTime(menuTrack.timeSec), icon: <IconPlay width={22} height={22} />, onSelect: () => onPlayFrom(menuTrack) },
-            { label: 'Share track', hint: 'Swipe left on the row does the same', icon: <IconShare width={22} height={22} />, onSelect: () => void shareTrack(set, menuTrack, toast) },
-            { label: 'Search on Spotify', hint: isIdTrack(menuTrack) ? 'Not available for an ID' : 'Swipe right on the row does the same', icon: <IconSpotify width={22} height={22} />, disabled: isIdTrack(menuTrack), onSelect: () => openSpotifySearch(menuTrack, toast) },
-          ]}
+      {menuTrack && (() => {
+        const menuIsId = isIdTrack(menuTrack);
+        const actions: SheetAction[] = [
+          {
+            label: `Play from ${formatDeckTime(menuTrack.timeSec)}`,
+            icon: <IconPlay width={22} height={22} />,
+            onSelect: () => onPlayFrom(menuTrack),
+          },
+        ];
+        if (menuSpan && menuTransitionStart !== null) {
+          actions.push({
+            label: 'Hear the transition',
+            hint: `Starts ${Math.round(menuSpan.mix) + 10} s before this track`,
+            icon: <IconMerge width={22} height={22} />,
+            onSelect: () => {
+              if (onPlayFromSeconds) onPlayFromSeconds(menuTransitionStart);
+              else onPlayFrom({ ...menuTrack, timeSec: menuTransitionStart });
+            },
+          });
+        }
+        actions.push({
+          label: 'Share track',
+          hint: 'Swipe left on the row does the same',
+          icon: <IconShare width={22} height={22} />,
+          onSelect: () => void shareTrack(set, menuTrack, toast),
+        });
+        if (menuIsId) {
+          actions.push({
+            label: 'Identify this ID',
+            hint: `Listen at ${formatDeckTime(menuTrack.timeSec)}`,
+            icon: <IconMic width={22} height={22} />,
+            onSelect: () => setIdentifyOffsetSec(Math.max(0, Math.floor(menuTrack.timeSec))),
+          });
+        }
+        actions.push(
+          {
+            label: 'Search on Spotify',
+            hint: menuIsId ? 'Not available for an ID' : 'Swipe right on the row does the same',
+            icon: <IconSpotify width={22} height={22} />,
+            disabled: menuIsId,
+            onSelect: () => openSpotifySearch(menuTrack, toast),
+          },
+          {
+            label: 'Search on YouTube',
+            icon: <IconPlay width={22} height={22} />,
+            onSelect: () => void openYouTubeForTrack(set, menuTrack, toast),
+          },
+        );
+        return (
+          <ActionSheet
+            title={menuIsId ? 'ID – ID' : menuTrack.title}
+            subtitle={`${menuIsId ? 'Unknown artist' : menuTrack.artist} · at ${formatDeckTime(menuTrack.timeSec)}`}
+            onClose={() => setMenuFor(null)}
+            actions={actions}
+          />
+        );
+      })()}
+      {identifyOffsetSec !== null && (
+        <IdentifySheet
+          setId={set.id}
+          offsetSec={identifyOffsetSec}
+          onClose={() => setIdentifyOffsetSec(null)}
         />
       )}
     </>

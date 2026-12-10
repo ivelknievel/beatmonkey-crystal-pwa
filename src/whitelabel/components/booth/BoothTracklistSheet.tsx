@@ -119,8 +119,10 @@ export function BoothTracklistSheet({ state, onState, set, tracks, listState, sp
             set={set}
             tracks={view.tracks}
             numbers={view.numbers}
+            spans={spans}
             currentIndex={view.current}
             onPlayFrom={onPlayFrom}
+            onPlayFromSeconds={seconds => onPlayFrom({ title: '', artist: '', timeSec: Math.max(0, seconds) })}
             favouriteTracks={favourites.tracks}
             onToggleFavourite={favActions.toggle}
             savingFavouriteKey={favActions.savingKey}

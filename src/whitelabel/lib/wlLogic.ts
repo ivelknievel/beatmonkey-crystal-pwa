@@ -130,6 +130,15 @@ export function buildTrackShareText(track: WlTrack, setArtist: string, setTitle:
   return `${what} · at ${formatDeckTime(track.timeSec)} in ${setArtist} – ${setTitle}`;
 }
 
+/**
+ * Start position (seconds) for "Hear the transition": `mix + 10` s before the track start,
+ * clamped to >= 0. Returns `null` when the span has no mix zone (`mix <= 0`).
+ */
+export function transitionStartSeconds(span: { start: number; mix: number } | null | undefined): number | null {
+  if (!span || !Number.isFinite(span.start) || !Number.isFinite(span.mix) || span.mix <= 0) return null;
+  return Math.max(0, span.start - (span.mix + 10));
+}
+
 /** Deterministic pseudo-random [0,1) from a string (sleeve print colours, crate edges). */
 export function seededUnit(seed: string, salt = 0): number {
   let h = 2166136261 ^ salt;

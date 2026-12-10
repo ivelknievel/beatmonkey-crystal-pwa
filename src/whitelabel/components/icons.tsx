@@ -33,5 +33,7 @@ export const IconHeart = ({ filled, ...p }: P & { filled?: boolean }) => (
   </svg>
 );
 export const IconTrash = (p: P) => <Stroke {...p}><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></Stroke>;
+export const IconMic = (p: P) => <Stroke {...p}><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" /></Stroke>;
+export const IconMerge = (p: P) => <Stroke {...p}><path d="M8 6l4-4 4 4" /><path d="M12 2v10.3a4 4 0 0 1-1.17 2.83L4 22" /><path d="M20 22l-5-5" /></Stroke>;
 export const IconPlay = (p: P) => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" {...p}><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>;
 export const IconPause = (p: P) => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" {...p}><rect x="5.5" y="4" width="4.5" height="16" rx="1" /><rect x="14" y="4" width="4.5" height="16" rx="1" /></svg>;

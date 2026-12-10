@@ -157,10 +157,12 @@ export function SetScreen() {
     if (isCurrent) { player.togglePlay(); return; }
     void player.loadSet(set, 0);
   };
-  const playFrom = (t: TrackCue) => {
-    if (isCurrent) { player.seek(t.timeSec); if (!usePlayerStore.getState().isPlaying) void player.play(); return; }
-    void player.loadSet(set, t.timeSec);
+  const playFromSeconds = (seconds: number) => {
+    const target = Math.max(0, seconds);
+    if (isCurrent) { player.seek(target); if (!usePlayerStore.getState().isPlaying) void player.play(); return; }
+    void player.loadSet(set, target);
   };
+  const playFrom = (t: TrackCue) => playFromSeconds(t.timeSec);
   const share = async () => {
     await shareRecording(set, isCurrent ? Math.floor(currentTime) : 0, toast, `${set.artist} – ${set.title}`);
   };
@@ -349,8 +351,10 @@ export function SetScreen() {
             <TrackList
               set={set}
               tracks={list}
+              spans={spans}
               currentIndex={currentIndex}
               onPlayFrom={playFrom}
+              onPlayFromSeconds={playFromSeconds}
               favouriteTracks={favourites.tracks}
               onToggleFavourite={favActions.toggle}
               savingFavouriteKey={favActions.savingKey}
