@@ -179,7 +179,7 @@ export async function createRefreshSession(token: string): Promise<boolean> {
 /**
  * Revokes the server-side refresh session cookie and invalidates inflight refresh requests.
  */
-export async function revokeCoreSession(): Promise<void> {
+export async function revokeCoreSession(subsonicUser?: string | null): Promise<void> {
   const prior = refreshFlight;
   sessionGeneration++;
   if (refreshAbortController) {
@@ -198,7 +198,8 @@ export async function revokeCoreSession(): Promise<void> {
         'X-BM-Client': 'web',
         'X-BM-CSRF': '1',
       },
-      body: JSON.stringify({}),
+      // The server uses this only to clear Navidrome's HttpOnly nd-player-<hex user> cookie.
+      body: JSON.stringify(subsonicUser ? { subsonic_user: subsonicUser } : {}),
       signal: controller.signal,
     });
   } catch {

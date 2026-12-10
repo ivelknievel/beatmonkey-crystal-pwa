@@ -220,13 +220,16 @@ export const useAuthStore = create<AuthState>((set, get) => {
     logout: async () => {
       ++revision;
       authenticatingRevision = null;
+      // Remember which subsonic account this device used: the server needs it to clear
+      // Navidrome's HttpOnly nd-player-<hex user> cookie, which JS cannot touch.
+      const previousUser = get().subsonic_user;
       revoke();
       try { sessionStorage.removeItem('bm_google_request'); sessionStorage.removeItem('auth_return_url'); } catch { /* unavailable storage */ }
 
       // Local delete immediately tombstone; old cookie clearing network ordered same auth mutex
       await persist(async () => {
         await clearSaved();
-        try { await revokeCoreSession(); } catch { /* ignore */ }
+        try { await revokeCoreSession(previousUser); } catch { /* ignore */ }
       });
     },
     setUser: user => set({ user }),
