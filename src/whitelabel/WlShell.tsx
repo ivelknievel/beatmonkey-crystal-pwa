@@ -17,6 +17,7 @@ import { wlGoogleCallbackPath } from './googleAuth';
 import { startFavouriteSync } from './data/favourites';
 import { outboxSummary, retryFavouriteOutbox, useFavouriteOutbox } from './data/favouriteOutbox';
 import { applyWlUpdate, dismissWlUpdate, useWlUpdateStore } from './state/wlUpdate';
+import { markSetPlayed } from './lib/wlPlayed';
 
 /** Same session lifecycle as the production RootLayout (focus/visibility re-check, token expiry). */
 function useSessionLifecycle(isAuthCallback: boolean) {
@@ -72,6 +73,55 @@ function useDeckTracklist() {
   }, [currentSetId, hasTracklist, setDeckTracklist]);
 }
 
+const PLAYED_THROTTLE_MS = 5000;
+
+/**
+ * Record local per-set playback progress for Catalogue's "Unplayed" filter.
+ * Throttled to at most once every 5 s while a set is current, plus immediately
+ * when playback stops or the shell unmounts / hides.
+ */
+function usePlayedProgressRecorder() {
+  useEffect(() => {
+    let lastRecordedAt = 0;
+
+    const record = (setId: string | null, time: number, force = false) => {
+      if (!setId || !Number.isFinite(time) || time <= 0) return;
+      const now = Date.now();
+      if (!force && now - lastRecordedAt < PLAYED_THROTTLE_MS) return;
+      markSetPlayed(setId, time, now);
+      lastRecordedAt = now;
+    };
+
+    const flush = () => {
+      const { currentSetId, currentTime } = usePlayerStore.getState();
+      record(currentSetId, currentTime, true);
+    };
+
+    flush();
+
+    const unsub = usePlayerStore.subscribe((state, prevState) => {
+      if (prevState.currentSetId && prevState.currentSetId !== state.currentSetId) {
+        record(prevState.currentSetId, prevState.currentTime, true);
+        lastRecordedAt = 0;
+      }
+      if (prevState.isPlaying && !state.isPlaying) {
+        record(state.currentSetId, state.currentTime, true);
+        return;
+      }
+      if (state.currentSetId && state.currentTime > 0) {
+        record(state.currentSetId, state.currentTime, false);
+      }
+    });
+
+    window.addEventListener('pagehide', flush);
+    return () => {
+      flush();
+      window.removeEventListener('pagehide', flush);
+      unsub();
+    };
+  }, []);
+}
+
 function DevSidePanel() {
   return (
     <aside className="side" aria-label="About this development slice">
@@ -110,6 +160,7 @@ export function WlShell() {
   const [splashDone, setSplashDone] = useState(false);
   useWlLibraryLoader(isAuthenticated);
   useDeckTracklist();
+  usePlayedProgressRecorder();
 
   // Durable favourite writes: only for a signed-in session, scoped to that account.
   useEffect(() => {

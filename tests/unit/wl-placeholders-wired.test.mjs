@@ -470,4 +470,89 @@ test('whole shelf: catalogueLogic normalizes IDs, deduplicates pages/search3, an
   assert.deepEqual(logic.applyFilterAndSort(pool, 'nofest', 'az', []).map(s => s.id), ['c', 'a']);
   assert.deepEqual(logic.applyFilterAndSort(pool, 'all', 'long', []).map(s => s.id), ['b', 'c', 'a']);
   assert.deepEqual(logic.applyFilterAndSort(pool, 'bag', 'new', ['c']).map(s => s.id), ['c']);
+
+  // New filters: unplayed and offline (with predicates + missing-predicate fallback)
+  const progressed = new Set(['b']);
+  const offline = new Set(['a', 'c']);
+  const preds = { hasProgress: id => progressed.has(id), isOffline: id => offline.has(id) };
+  assert.deepEqual(logic.applyFilterAndSort(pool, 'unplayed', 'new', [], preds).map(s => s.id), ['a', 'c']);
+  assert.deepEqual(logic.applyFilterAndSort(pool, 'offline', 'new', [], preds).map(s => s.id), ['a', 'c']);
+  assert.deepEqual(logic.applyFilterAndSort(pool, 'offline', 'az', [], preds).map(s => s.id), ['c', 'a']);
+  // Missing predicate must return the list unchanged (never silently empty)
+  assert.deepEqual(logic.applyFilterAndSort(pool, 'unplayed', 'new', []).map(s => s.id), ['a', 'b', 'c']);
+  assert.deepEqual(logic.applyFilterAndSort(pool, 'offline', 'new', []).map(s => s.id), ['a', 'b', 'c']);
+  assert.deepEqual(logic.applyFilterAndSort(pool, 'unplayed', 'new', [], {}).map(s => s.id), ['a', 'b', 'c']);
+  assert.deepEqual(logic.applyFilterAndSort(pool, 'offline', 'new', [], {}).map(s => s.id), ['a', 'b', 'c']);
+});
+
+test('wlPlayed: mark/read/clear, ignores invalid inputs, survives junk/missing storage, caps at 300 oldest-first', async () => {
+  const played = await loadTs('src/whitelabel/lib/wlPlayed.ts');
+  const prevStorage = globalThis.localStorage;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: k => { store.delete(k); },
+  };
+  try {
+    assert.equal(played.hasPlaybackProgress('set-1'), false);
+    assert.deepEqual(played.listPlayedSets(), {});
+
+    // Ignore empty ids and positions <= 0 or non-finite
+    played.markSetPlayed('', 120, 1000);
+    played.markSetPlayed('   ', 120, 1000);
+    played.markSetPlayed('set-1', 0, 1000);
+    played.markSetPlayed('set-1', -5, 1000);
+    played.markSetPlayed('set-1', Number.NaN, 1000);
+    assert.equal(played.hasPlaybackProgress('set-1'), false);
+    assert.deepEqual(played.listPlayedSets(), {});
+
+    // Mark, read, overwrite, clear
+    played.markSetPlayed('set-1', 42.5, 1000);
+    assert.equal(played.hasPlaybackProgress('set-1'), true);
+    assert.deepEqual(played.listPlayedSets()['set-1'], { pos: 42.5, at: 1000 });
+    played.clearSetPlayed('set-1');
+    assert.equal(played.hasPlaybackProgress('set-1'), false);
+    assert.deepEqual(played.listPlayedSets(), {});
+
+    // Junk localStorage never throws
+    store.set(played.WL_PLAYED_KEY, '{not valid json');
+    assert.equal(played.hasPlaybackProgress('set-1'), false);
+    assert.deepEqual(played.listPlayedSets(), {});
+    store.set(played.WL_PLAYED_KEY, JSON.stringify(['not', 'an', 'object']));
+    assert.deepEqual(played.listPlayedSets(), {});
+    store.set(played.WL_PLAYED_KEY, JSON.stringify({
+      good: { pos: 15, at: 500 },
+      zero: { pos: 0, at: 500 },
+      badAt: { pos: 15, at: 'nope' },
+      '': { pos: 15, at: 500 },
+    }));
+    assert.deepEqual(played.listPlayedSets(), { good: { pos: 15, at: 500 } });
+
+    // Cap at 300 entries, evicting oldest `at`
+    store.clear();
+    for (let i = 1; i <= 305; i++) {
+      played.markSetPlayed(`set-${i}`, i, 10_000 + i);
+    }
+    const all = played.listPlayedSets();
+    assert.equal(Object.keys(all).length, 300);
+    for (let i = 1; i <= 5; i++) {
+      assert.equal(played.hasPlaybackProgress(`set-${i}`), false, `oldest entry set-${i} should be evicted`);
+    }
+    assert.equal(played.hasPlaybackProgress('set-6'), true);
+    assert.equal(played.hasPlaybackProgress('set-305'), true);
+
+    // Unavailable / throwing localStorage never throws
+    globalThis.localStorage = {
+      getItem: () => { throw new Error('SecurityError'); },
+      setItem: () => { throw new Error('QuotaExceededError'); },
+    };
+    assert.equal(played.hasPlaybackProgress('set-305'), false);
+    assert.deepEqual(played.listPlayedSets(), {});
+    assert.doesNotThrow(() => played.markSetPlayed('set-x', 99, 1000));
+    assert.doesNotThrow(() => played.clearSetPlayed('set-x'));
+  } finally {
+    if (prevStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevStorage;
+  }
 });

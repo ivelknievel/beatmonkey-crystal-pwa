@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { usePlayerStore } from '../../stores/playerStore';
-import { getAccountGeneration } from '../../services/discoveryApi';
+import { API_BASE, getAccountGeneration } from '../../services/discoveryApi';
 import { getCoverUrl, search3 } from '../../services/subsonic';
 import type { ArtistInfo, SetInfo } from '../../types';
 import {
@@ -10,8 +10,10 @@ import {
 import {
   CATALOGUE_PAGE_SIZE, CATALOGUE_SEARCH_DEBOUNCE_MS, applyFilterAndSort, matchLocalQuery,
   mergeDjsByName, mergeSetsById, normalizeSearch3Response,
-  type CatalogueFilter as Filter, type CatalogueSort as Sort,
+  type CatalogueFilter as Filter, type CatalogueFilterPredicates, type CatalogueSort as Sort,
 } from '../lib/catalogueLogic';
+import { isOfflineSaved } from '../lib/offline';
+import { hasPlaybackProgress } from '../lib/wlPlayed';
 import { useWlUiStore } from '../state/wlUiStore';
 import { useWlNavigate } from '../state/nav';
 import { SetRow } from '../components/SetRow';
@@ -20,12 +22,50 @@ import { IconSearch, IconX } from '../components/icons';
 type Seg = 'sets' | 'djs' | 'festivals';
 type SearchState = 'idle' | 'loading' | 'ready' | 'error';
 
-const FILTERS: [Filter, string][] = [['all', 'All'], ['lt1', '< 1 hour'], ['1to2', '1–2 hours'], ['gt2', '2 hours+'], ['nofest', 'No event'], ['bag', 'In bag']];
+const FILTERS: [Filter, string][] = [
+  ['all', 'All'],
+  ['lt1', '< 1 hour'],
+  ['1to2', '1–2 hours'],
+  ['gt2', '2 hours+'],
+  ['nofest', 'No event'],
+  ['bag', 'In bag'],
+  ['unplayed', 'Unplayed'],
+  ['offline', 'Offline'],
+];
 const SORT_LABEL: Record<Sort, string> = { new: 'Newest', az: 'A–Z', long: 'Longest first' };
 const NEXT_SORT: Record<Sort, Sort> = { new: 'az', az: 'long', long: 'new' };
 
-export function filterSets(sets: WlSet[], q: string, filter: Filter, sort: Sort, liked: string[]): WlSet[] {
-  return applyFilterAndSort(matchLocalQuery(sets, q), filter, sort, liked);
+export function filterSets(
+  sets: WlSet[],
+  q: string,
+  filter: Filter,
+  sort: Sort,
+  liked: string[],
+  predicates?: CatalogueFilterPredicates,
+): WlSet[] {
+  return applyFilterAndSort(matchLocalQuery(sets, q), filter, sort, liked, predicates);
+}
+
+function FestivalTile({ name }: { name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (name === 'Unsorted') {
+    return <div className="th th-fest" aria-hidden="true">?</div>;
+  }
+  return (
+    <div className="th th-fest" aria-hidden="true">
+      {failed ? (
+        name.slice(0, 2).toUpperCase()
+      ) : (
+        <img
+          src={`${API_BASE}/api/festivals/logo/${encodeURIComponent(name)}`}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+        />
+      )}
+    </div>
+  );
 }
 
 export function CatalogueScreen() {
@@ -36,6 +76,7 @@ export function CatalogueScreen() {
   const pageState = useWlLibraryStatus(s => s.pageState);
   const artists = usePlayerStore(s => s.artists);
   const liked = usePlayerStore(s => s.likedSetIds);
+  const currentSetId = usePlayerStore(s => s.currentSetId);
   const q = useWlUiStore(s => s.catalogueQuery);
   const setQ = useWlUiStore(s => s.setCatalogueQuery);
   const focus = useRouterState({ select: s => (s.location.search as Record<string, unknown>).focus });
@@ -143,11 +184,15 @@ export function CatalogueScreen() {
   const serverWlSets = useMemo(() => toWlSets(searchSets, known), [searchSets, known]);
 
   const rows = useMemo(() => {
-    if (!isSearching) return applyFilterAndSort(sets, filter, sort, liked);
+    const predicates: CatalogueFilterPredicates = {
+      hasProgress: id => hasPlaybackProgress(id) || id === currentSetId,
+      isOffline: id => isOfflineSaved(id),
+    };
+    if (!isSearching) return applyFilterAndSort(sets, filter, sort, liked, predicates);
     const localHits = matchLocalQuery(sets, trimmed);
     const merged = mergeSetsById(localHits, serverWlSets);
-    return applyFilterAndSort(merged, filter, sort, liked);
-  }, [isSearching, sets, trimmed, serverWlSets, filter, sort, liked]);
+    return applyFilterAndSort(merged, filter, sort, liked, predicates);
+  }, [isSearching, sets, trimmed, serverWlSets, filter, sort, liked, currentSetId]);
 
   const djs = useMemo(
     () => mergeDjsByName(artists, isSearching ? searchArtists : [], trimmed),
@@ -264,7 +309,7 @@ export function CatalogueScreen() {
         <ul className="rows" role="tabpanel" aria-label="Festivals">
           {fests.map(([f, n]) => (
             <li key={f}><button type="button" className="row row-dj" onClick={() => { setQ(f === 'Unsorted' ? '' : f); setFilter(f === 'Unsorted' ? 'nofest' : 'all'); setSeg('sets'); }}>
-              <div className="th th-fest" aria-hidden="true">{f === 'Unsorted' ? '?' : f.slice(0, 2).toUpperCase()}</div>
+              <FestivalTile name={f} />
               <div className="row-mid"><div className="a">{f}</div><div className="b">{f === 'Unsorted' ? 'sets without a known event · white labels' : 'detected from set titles'}</div></div>
               <div className="c">{n}<small>SETS</small></div>
             </button></li>

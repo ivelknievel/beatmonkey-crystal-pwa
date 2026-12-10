@@ -4,8 +4,13 @@ import type { WlSet } from '../data/library';
 export const CATALOGUE_PAGE_SIZE = 20;
 export const CATALOGUE_SEARCH_DEBOUNCE_MS = 250;
 
-export type CatalogueFilter = 'all' | 'lt1' | '1to2' | 'gt2' | 'nofest' | 'bag';
+export type CatalogueFilter = 'all' | 'lt1' | '1to2' | 'gt2' | 'nofest' | 'bag' | 'unplayed' | 'offline';
 export type CatalogueSort = 'new' | 'az' | 'long';
+
+export interface CatalogueFilterPredicates {
+  hasProgress?: (id: string) => boolean;
+  isOffline?: (id: string) => boolean;
+}
 
 export function normalizeSetId(raw: unknown): string {
   return typeof raw === 'string' ? raw.trim() : '';
@@ -126,6 +131,7 @@ export function applyFilterAndSort(
   filter: CatalogueFilter,
   sort: CatalogueSort,
   liked: readonly string[],
+  predicates?: CatalogueFilterPredicates,
 ): WlSet[] {
   let out = [...sets];
   if (filter === 'lt1') out = out.filter(s => s.duration < 3600);
@@ -133,6 +139,8 @@ export function applyFilterAndSort(
   if (filter === 'gt2') out = out.filter(s => s.duration >= 7200);
   if (filter === 'nofest') out = out.filter(s => !s.festivalName);
   if (filter === 'bag') out = out.filter(s => liked.includes(s.id));
+  if (filter === 'unplayed' && predicates?.hasProgress) out = out.filter(s => !predicates.hasProgress!(s.id));
+  if (filter === 'offline' && predicates?.isOffline) out = out.filter(s => predicates.isOffline!(s.id));
   if (sort === 'az') out.sort((a, b) => a.artist.localeCompare(b.artist));
   if (sort === 'long') out.sort((a, b) => b.duration - a.duration);
   return out;

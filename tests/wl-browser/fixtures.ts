@@ -382,6 +382,15 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
       return;
     }
     if (url.pathname === '/api/festivals') { await json(FESTIVALS.map(name => ({ name, slug: name.toLowerCase().replace(/\s+/g, '-'), logo: '', date: '2026', description: 'Synthetic fixture festival', stages: [] }))); return; }
+    if (url.pathname.startsWith('/api/festivals/logo/')) {
+      const name = decodeURIComponent(url.pathname.slice('/api/festivals/logo/'.length));
+      if (FESTIVALS.some(f => f.toLowerCase() === name.toLowerCase())) {
+        await route.fulfill({ status: 200, headers, contentType: 'image/png', body: PIXEL });
+      } else {
+        await json({ detail: 'Festival logo not found' }, 404);
+      }
+      return;
+    }
     if (url.pathname === '/api/discover/djs') { await json({ djs: Array.from({ length: 8 }, (_, i) => ({ dj_name: `Fixture DJ ${String(i + 1).padStart(2, '0')}`, liveset_count: 2 + i, genres: 'Techno, House' })) }); return; }
     if (url.pathname.startsWith('/api/discover/dj/')) {
       watch.bioRequests.push(req.url());
