@@ -1,163 +1,17 @@
 import { authenticatedFetch } from './authService';
 import type { ArtistInfo, FestivalInfo, SetInfo, StageInfo, TrackCue } from '../types';
-import { get, set, TTL } from './cache';
+import { get, set, del, TTL, type StoreName } from './cache';
 import { getCoverUrl, getAlbumList, getSearch3 } from './subsonic';
 
-const BASE = 'https://music.cyberspeeze.online';
+declare const __BM_PUBLIC_ORIGIN__: string | undefined;
+// Same origin as the deployed build (go.beatmonkey.online proxies the Core API); production when unset.
+const BASE = ((typeof __BM_PUBLIC_ORIGIN__ === 'string' && __BM_PUBLIC_ORIGIN__) || 'https://music.cyberspeeze.online').replace(/\/+$/, '');
+
+/** Core API origin for the signed-in build (exported for feature modules that read the Core directly). */
+export const API_BASE = BASE;
 
 // Curated Fallback Festivals
 const DEFAULT_FESTIVALS: FestivalInfo[] = [
-  {
-    name: 'LIEF Festival',
-    slug: 'lief',
-    logo: 'https://music.cyberspeeze.online/static/festivals/lief.png',
-    date: 'September 2026',
-    description: 'Het meest kleurrijke festival van Utrecht vol techno, tech-house en live elektronische beats.',
-    stages: [
-      {
-        name: 'Main Stage',
-        sets: [
-          {
-            id: '2tm2CHSBGk6EWeOPPr66Bj',
-            title: 'Dutch Pyramid Sunset DJ Set',
-            artist: 'Ninsa',
-            coverArt: 'al-2tm2CHSBGk6EWeOPPr66Bj_6a8c0d77',
-            duration: 5681,
-            year: 2026,
-            genre: 'Melodic Techno',
-            festival: 'LIEF Festival',
-            stage: 'Main Stage',
-          },
-          {
-            id: '61u75E11h4JtNPjfmU03nW',
-            title: 'The Concourse Project Full Set',
-            artist: 'Helsloot',
-            coverArt: 'al-61u75E11h4JtNPjfmU03nW_6a8c0d78',
-            duration: 7195,
-            year: 2026,
-            genre: 'Melodic House',
-            festival: 'LIEF Festival',
-            stage: 'Main Stage',
-          },
-          {
-            id: '13JlFbJ4dtr8LF9MoKDUBT',
-            title: 'Generator Sessions Amsterdam',
-            artist: 'Collé',
-            coverArt: 'al-13JlFbJ4dtr8LF9MoKDUBT_6a8c0d79',
-            duration: 3383,
-            year: 2026,
-            genre: 'Melodic Techno',
-            festival: 'LIEF Festival',
-            stage: 'Main Stage',
-          },
-          {
-            id: '2zJiWzj9O26M2rwIL88Ymk',
-            title: 'ASOT Live Set',
-            artist: 'Mees Salomé',
-            coverArt: 'al-2zJiWzj9O26M2rwIL88Ymk_6a8c0d79',
-            duration: 4537,
-            year: 2026,
-            genre: 'Melodic House & Techno',
-            festival: 'LIEF Festival',
-            stage: 'Main Stage',
-          },
-          {
-            id: '2CujsIPDiTe4Nr20fGwrJW',
-            title: 'Colyn at Seismic Spring 2024 | Full Set',
-            artist: 'Colyn',
-            coverArt: 'al-2CujsIPDiTe4Nr20fGwrJW_6a8c0d79',
-            duration: 7128,
-            year: 2026,
-            genre: 'Melodic Techno',
-            festival: 'LIEF Festival',
-            stage: 'Main Stage',
-          },
-          {
-            id: '7DAIzfvTX4ZEK4ptk9ZwJX',
-            title: 'Agents Of Time Live At Tomorrowland (Belgium)',
-            artist: 'Agents of Time',
-            coverArt: 'al-7DAIzfvTX4ZEK4ptk9ZwJX_6a8c0d7a',
-            duration: 5324,
-            year: 2026,
-            genre: 'Melodic Techno',
-            festival: 'LIEF Festival',
-            stage: 'Main Stage',
-          },
-        ],
-      },
-      {
-        name: 'Tech House',
-        sets: [
-          {
-            id: '3wRT76RkmREeMixZqbe3US',
-            title: 'b2b aloïs @ Wine Only Rave',
-            artist: 'Cici Daze',
-            coverArt: 'al-3wRT76RkmREeMixZqbe3US_6a8c0d75',
-            duration: 3516,
-            year: 2026,
-            genre: 'Tech House',
-            festival: 'LIEF Festival',
-            stage: 'Tech House',
-          },
-          {
-            id: '7v86qxLGqxe9Ee7cYxWiur',
-            title: 'HOUSE SET @ JACKIES',
-            artist: 'St. David',
-            coverArt: 'al-7v86qxLGqxe9Ee7cYxWiur_6a8c0d75',
-            duration: 2711,
-            year: 2026,
-            genre: 'House',
-            festival: 'LIEF Festival',
-            stage: 'Tech House',
-          },
-          {
-            id: '7og57Z7PgLF5rjKGAOYVuI',
-            title: 'Live @ Colorado Charlie',
-            artist: 'Easttown',
-            coverArt: 'al-7og57Z7PgLF5rjKGAOYVuI_6a8c0d76',
-            duration: 4072,
-            year: 2026,
-            genre: 'Tech House',
-            festival: 'LIEF Festival',
-            stage: 'Tech House',
-          },
-          {
-            id: '7hc2Dzf8DI84Q1uXluXO0L',
-            title: 'Creamfields 2023 @ Beatport Live',
-            artist: 'Sarah Story',
-            coverArt: 'al-7hc2Dzf8DI84Q1uXluXO0L_6a8c0d76',
-            duration: 5497,
-            year: 2026,
-            genre: 'Tech House',
-            festival: 'LIEF Festival',
-            stage: 'Tech House',
-          },
-          {
-            id: '1zj52XfRYeUbqN1WL52TG7',
-            title: 'In The Haus: 001',
-            artist: 'Anil Aras',
-            coverArt: 'al-1zj52XfRYeUbqN1WL52TG7_6a8c0d77',
-            duration: 3814,
-            year: 2026,
-            genre: 'House / Tech House',
-            festival: 'LIEF Festival',
-            stage: 'Tech House',
-          },
-          {
-            id: '0DE4sloEOR9dbagwkuVhkf',
-            title: "b2b Michel de Hey @ Boothstock '24",
-            artist: 'Benny Rodrigues',
-            coverArt: 'al-0DE4sloEOR9dbagwkuVhkf_6a8c0d77',
-            duration: 6577,
-            year: 2026,
-            genre: 'Tech House',
-            festival: 'LIEF Festival',
-            stage: 'Tech House',
-          },
-        ],
-      },
-    ],
-  },
   {
     name: 'Awakenings',
     slug: 'awakenings',
@@ -395,7 +249,7 @@ const DEFAULT_FESTIVALS: FestivalInfo[] = [
 
 export async function getFestivals(): Promise<FestivalInfo[]> {
   // 1. Check cache first
-  const cached = await get<FestivalInfo[]>('festivals', 'all_festivals');
+  const cached = await get<FestivalInfo[]>('festivals', 'all_festivals_v2');
   if (cached && cached.length > 0) {
     fetchFestivalsNetwork().catch(() => {});
     return cached;
@@ -413,7 +267,7 @@ async function fetchFestivalsNetwork(): Promise<FestivalInfo[]> {
     if (res && res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
-        await set('festivals', 'all_festivals', data, TTL.FESTIVAL);
+        await set('festivals', 'all_festivals_v2', data, TTL.FESTIVAL);
         return data;
       }
     }
@@ -463,24 +317,24 @@ async function fetchFestivalsNetwork(): Promise<FestivalInfo[]> {
       }
     }
 
-    await set('festivals', 'all_festivals', dynamicFestivals, TTL.FESTIVAL);
+    await set('festivals', 'all_festivals_v2', dynamicFestivals, TTL.FESTIVAL);
     return dynamicFestivals;
   } catch (err) {
     console.warn('Network fetch error for festivals, using defaults:', err);
-    await set('festivals', 'all_festivals', DEFAULT_FESTIVALS, TTL.FESTIVAL);
+    await set('festivals', 'all_festivals_v2', DEFAULT_FESTIVALS, TTL.FESTIVAL);
     return DEFAULT_FESTIVALS;
   }
 }
 
 export async function getFestivalDetail(nameOrSlug: string): Promise<FestivalInfo> {
-  const cached = await get<FestivalInfo>('festivals', `detail_${nameOrSlug}`);
+  const cached = await get<FestivalInfo>('festivals', `detail_v2_${nameOrSlug}`);
   if (cached) return cached;
 
   try {
     const res = await authenticatedFetch(`${BASE}/api/festivals/${encodeURIComponent(nameOrSlug)}`);
     if (res.ok) {
       const data = await res.json();
-      await set('festivals', `detail_${nameOrSlug}`, data, TTL.FESTIVAL);
+      await set('festivals', `detail_v2_${nameOrSlug}`, data, TTL.FESTIVAL);
       return data;
     }
   } catch {
@@ -494,7 +348,7 @@ export async function getFestivalDetail(nameOrSlug: string): Promise<FestivalInf
   );
 
   if (match) {
-    await set('festivals', `detail_${nameOrSlug}`, match, TTL.FESTIVAL);
+    await set('festivals', `detail_v2_${nameOrSlug}`, match, TTL.FESTIVAL);
     return match;
   }
 
@@ -502,7 +356,7 @@ export async function getFestivalDetail(nameOrSlug: string): Promise<FestivalInf
   const allFestivals = await getFestivals();
   for (const fest of allFestivals) {
     if (fest.slug === nameOrSlug.toLowerCase().trim()) {
-      await set('festivals', `detail_${nameOrSlug}`, fest, TTL.FESTIVAL);
+      await set('festivals', `detail_v2_${nameOrSlug}`, fest, TTL.FESTIVAL);
       return fest;
     }
   }
@@ -534,7 +388,7 @@ export async function getFestivalSets(festivalSlugOrName: string): Promise<{
   };
 }
 
-export async function getTracklist(setId: string): Promise<TrackCue[]> {
+export async function getTracklist(setId: string, hint?: { album?: string; artist?: string }): Promise<TrackCue[]> {
   // 1. Cache check
   const cached = await get<TrackCue[]>('tracklists', setId);
   if (cached && cached.length > 0) {
@@ -553,9 +407,14 @@ export async function getTracklist(setId: string): Promise<TrackCue[]> {
     }
 
     // Secondary resolve endpoint
-    const resolveRes = await authenticatedFetch(`${BASE}/api/tracklist/resolve?album_id=${encodeURIComponent(setId)}`).catch(() => null);
-    if (resolveRes && resolveRes.ok) {
-      const resolveData = await resolveRes.json();
+    let resolveRes = await authenticatedFetch(`${BASE}/api/tracklist/resolve?album_id=${encodeURIComponent(setId)}`).catch(() => null);
+    let resolveData = resolveRes && resolveRes.ok ? await resolveRes.json().catch(() => null) : null;
+    // Same fallback as the Android app: match on album title + artist when the id is not mapped.
+    if (!resolveData?.found && hint?.album) {
+      resolveRes = await authenticatedFetch(`${BASE}/api/tracklist/resolve?album=${encodeURIComponent(hint.album)}&artist=${encodeURIComponent(hint.artist || '')}`).catch(() => null);
+      resolveData = resolveRes && resolveRes.ok ? await resolveRes.json().catch(() => null) : null;
+    }
+    if (resolveData) {
       if (resolveData.found && resolveData.tracklistUrl) {
         const scrapeRes = await authenticatedFetch(`${BASE}/api/scrape/tracklist?url=${encodeURIComponent(resolveData.tracklistUrl)}`).catch(() => null);
         if (scrapeRes && scrapeRes.ok) {
@@ -584,203 +443,149 @@ export async function getTracklist(setId: string): Promise<TrackCue[]> {
 }
 
 function parseTime(str: string): number {
-  if (!str) return 0;
-  const parts = str.split(':').map((p) => parseInt(p, 10) || 0);
+  if (!str) return -1;
+  const parts = str.split(':').map((p) => parseInt(p, 10));
+  if (parts.some((part) => !Number.isFinite(part))) return -1;
   if (parts.length === 3) {
     return parts[0] * 3600 + parts[1] * 60 + parts[2];
   }
   if (parts.length === 2) {
     return parts[0] * 60 + parts[1];
   }
-  return 0;
+  return -1;
 }
 
 
-export async function getRecentSets(): Promise<SetInfo[]> {
-  const cached = await get<SetInfo[]>('sets', 'recent_sets');
-  if (cached && cached.length > 0) {
-    fetchRecentSetsNetwork().catch(() => {});
-    return cached;
+// Account-scoped stale-while-revalidate resources. Subscribers receive cache and
+// network results; callers retaining the Promise API remain compatible.
+let discoveryScope: string | null = null;
+let discoveryGeneration = 0;
+export function getAccountGeneration(): number { return discoveryGeneration; }
+export function getAccountScopedKey(base: string, scope = discoveryScope): string {
+  return `${base}:${scope ?? 'signed-out'}`;
+}
+export function setAccountScope(scope: string | null): void {
+  if (scope === discoveryScope) return;
+  discoveryScope = scope;
+  discoveryGeneration++;
+  recentResource.reset();
+  libraryResource.reset();
+}
+
+function resource<T>(store: StoreName, key: string, fetcher: () => Promise<T[]>) {
+  let revision = 0;
+  let publication = 0;
+  let inflight: Promise<T[]> | null = null;
+  let barrier: Promise<void> = Promise.resolve();
+  const listeners = new Set<{ generation: number; notify: (value: T[]) => void }>();
+  const publish = (value: T[]) => {
+    publication++;
+    for (const listener of listeners) {
+      if (listener.generation === discoveryGeneration) listener.notify(value);
+    }
+  };
+  function refresh(): Promise<T[]> {
+    if (inflight) return inflight;
+    const generation = discoveryGeneration;
+    const requestRevision = revision;
+    const cacheKey = getAccountScopedKey(key);
+    const current = () => generation === discoveryGeneration && requestRevision === revision;
+    const task = (async () => {
+      await barrier;
+      if (!current()) return [];
+      const value = await fetcher();
+      if (!current()) return [];
+      // Publish before persistence, with no async gap across the generation check.
+      publish(value);
+      await set(store, cacheKey, value, undefined, current);
+      return current() ? value : [];
+    })();
+    inflight = task;
+    void task.finally(() => { if (inflight === task) inflight = null; }).catch(() => {});
+    return task;
   }
-  return fetchRecentSetsNetwork();
+  return {
+    subscribe(notify: (value: T[]) => void) {
+      const listener = { generation: discoveryGeneration, notify };
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    async load(): Promise<T[]> {
+      const generation = discoveryGeneration;
+      const requestRevision = revision;
+      const published = publication;
+      const cacheKey = getAccountScopedKey(key);
+      await barrier;
+      const cached = await get<T[]>(store, cacheKey);
+      if (generation !== discoveryGeneration || requestRevision !== revision) return [];
+      if (cached !== null) {
+        if (published === publication) publish(cached);
+        void refresh().catch(() => {}); // Offline must not replace cached data.
+        return cached;
+      }
+      return refresh();
+    },
+    refresh,
+    reset() { revision++; inflight = null; },
+    async invalidate() {
+      revision++;
+      inflight = null;
+      const generation = discoveryGeneration;
+      const requestRevision = revision;
+      const cacheKey = getAccountScopedKey(key);
+      barrier = barrier.catch(() => {}).then(() => del(store, cacheKey));
+      await barrier;
+      if (generation === discoveryGeneration && requestRevision === revision &&
+          [...listeners].some(l => l.generation === generation)) {
+        await refresh().catch(() => {});
+      }
+    },
+  };
 }
 
 async function fetchRecentSetsNetwork(): Promise<SetInfo[]> {
-  try {
-    const subsonicRes = await getAlbumList('newest', { size: 20 }).catch(() => null);
-    const albums = (subsonicRes as any)?.albumList2?.album || (subsonicRes as any)?.albumList?.album;
-    if (albums && Array.isArray(albums) && albums.length > 0) {
-      const sets: SetInfo[] = albums.map((a: any) => ({
-        id: a.id,
-        title: a.title || a.name || 'Live Set',
-        artist: a.artist || 'Onbekende DJ',
-        coverArt: getCoverUrl(a.coverArt || a.id, 300),
-        duration: a.duration || 3600,
-        year: a.year || 2026,
-        genre: a.genre || 'Electronic',
-        festival: a.album || a.parent || 'Festival Live',
-      }));
-      await set('sets', 'recent_sets', sets, TTL.SET);
-      return sets;
-    }
-  } catch (err) {
-    console.warn('Error fetching recent sets from Subsonic:', err);
+  const generation = discoveryGeneration;
+  const response = await getAlbumList('newest', { size: 20 }).catch(() => null);
+  if (generation !== discoveryGeneration) throw new Error('Account changed');
+  let albums = (response as any)?.albumList2?.album ?? (response as any)?.albumList?.album;
+  if (!Array.isArray(albums)) {
+    const fallback = await authenticatedFetch(`${BASE}/api/navidrome/recent-albums`);
+    if (!fallback.ok) throw new Error('Recent sets unavailable');
+    const data = await fallback.json();
+    if (!Array.isArray(data.albums)) throw new Error('Invalid recent sets response');
+    albums = data.albums;
   }
-
-  try {
-    const res = await authenticatedFetch(`${BASE}/api/navidrome/recent-albums`);
-    if (res.ok) {
-      const data = await res.json();
-      const albums = data.albums || [];
-      if (albums.length > 0) {
-        const sets: SetInfo[] = albums.map((a: any) => ({
-          id: a.id,
-          title: a.name || 'Live Set',
-          artist: a.artist || 'Various Artists',
-          coverArt: getCoverUrl(a.coverArt || a.id, 300),
-          duration: 3600,
-          year: a.year || 2026,
-          genre: 'Electronic',
-          festival: a.name?.includes('EDC') ? 'EDC Las Vegas' : a.name?.includes('Lollapalooza') ? 'Lollapalooza' : 'Festival Live',
-        }));
-        await set('sets', 'recent_sets', sets, TTL.SET);
-        return sets;
-      }
-    }
-  } catch (err) {
-    console.warn('Error fetching recent sets from API:', err);
-  }
-
-  // Fallback sets
-  const fallbackSets: SetInfo[] = [
-    {
-      id: '2tm2CHSBGk6EWeOPPr66Bj',
-      title: 'Dutch Pyramid Sunset DJ Set',
-      artist: 'Ninsa',
-      coverArt: 'al-2tm2CHSBGk6EWeOPPr66Bj_6a8c0d77',
-      duration: 5681,
-      year: 2026,
-      genre: 'Melodic Techno',
-      festival: 'LIEF Festival',
-      stage: 'Main Stage',
-    },
-    {
-      id: '4YuXo852caWq38j0yY9QvZ',
-      title: 'SIDEPIECE LIVE @lollapalooza Perry Stage 2026',
-      artist: 'SIDEPIECE',
-      coverArt: 'al-4YuXo852caWq38j0yY9QvZ_6a8b4d3c',
-      duration: 2633,
-      year: 2026,
-      genre: 'Tech House',
-      festival: 'Lollapalooza',
-      stage: 'Perry Stage',
-    },
-    {
-      id: '4N4a2RqFogK4n8XcyYWZWx',
-      title: 'Walker & Royce B2B VNSSA Live at EDC Las Vegas 2026',
-      artist: 'Walker & Royce B2B VNSSA',
-      coverArt: 'al-4N4a2RqFogK4n8XcyYWZWx_6a8b2620',
-      duration: 2699,
-      year: 2026,
-      genre: 'Tech House',
-      festival: 'EDC Las Vegas',
-      stage: 'circuitGROUNDS',
-    },
-    {
-      id: '4363Gd0agyrEW96xDYhNIh',
-      title: 'Charlotte de Witte - EDC Las Vegas 2026',
-      artist: 'Charlotte de Witte',
-      coverArt: 'al-4363Gd0agyrEW96xDYhNIh_6a7ecb9c',
-      duration: 3502,
-      year: 2026,
-      genre: 'Techno',
-      festival: 'EDC Las Vegas',
-      stage: 'kineticFIELD',
-    },
-  ];
-
-  await set('sets', 'recent_sets', fallbackSets, TTL.SET);
-  return fallbackSets;
-}
-
-export async function getDJs(): Promise<ArtistInfo[]> {
-  const cached = await get<ArtistInfo[]>('artists', 'all_djs');
-  if (cached && cached.length > 0) {
-    fetchDJsNetwork().catch(() => {});
-    return cached;
-  }
-  return fetchDJsNetwork();
+  return albums.map((a: any) => ({
+    id: a.id, title: a.title || a.name || 'Live Set',
+    artist: a.artist || 'Onbekende DJ', coverArt: getCoverUrl(a.coverArt || a.id, 300),
+    duration: a.duration || 3600, year: a.year || 2026,
+    genre: a.genre || 'Electronic', festival: a.album || a.parent || 'Festival Live',
+  }));
 }
 
 async function fetchDJsNetwork(): Promise<ArtistInfo[]> {
-  try {
-    const res = await authenticatedFetch(`${BASE}/api/discover/djs`);
-    if (res.ok) {
-      const data = await res.json();
-      const djList = data.djs || [];
-      if (djList.length > 0) {
-        const artists: ArtistInfo[] = djList.map((d: any) => ({
-          id: d.id || d.dj_name.toLowerCase().replace(/\s+/g, '-'),
-          name: d.dj_name,
-          image: d.image_url || d.logo_url || 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&auto=format&fit=crop&q=80',
-          bio: d.bio || undefined,
-          genres: d.genres ? d.genres.split(',').map((g: string) => g.trim()).filter(Boolean) : ['Electronic'],
-          setCount: d.liveset_count || 1,
-        }));
-        await set('artists', 'all_djs', artists, TTL.ARTIST);
-        return artists;
-      }
-    }
-  } catch (err) {
-    console.warn('Error fetching DJs from API:', err);
-  }
-
-  // Fallback DJs
-  const fallbackDJs: ArtistInfo[] = [
-    {
-      id: 'reinier-zonneveld',
-      name: 'Reinier Zonneveld',
-      image: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop&q=80',
-      bio: 'Nederlandse live techno artiest en producer bekend om zijn energieke all-night live sets met analoge synthesizers en drummachines.',
-      genres: ['Techno', 'Acid Techno', 'Live Act'],
-      setCount: 4,
-    },
-    {
-      id: 'charlotte-de-witte',
-      name: 'Charlotte de Witte',
-      image: 'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=600&auto=format&fit=crop&q=80',
-      bio: 'Belgische techno DJ en oprichter van het KNTXT label, bekend om haar donkere, stuwende peak-time techno sounds.',
-      genres: ['Techno', 'Peak Time Techno', 'Acid'],
-      setCount: 6,
-    },
-    {
-      id: 'mau-p',
-      name: 'Mau P',
-      image: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&auto=format&fit=crop&q=80',
-      bio: 'Wereldwijde tech house sensatie bekend van hits als "Drugs From Amsterdam", "Gimme That Bounce" en "Metro".',
-      genres: ['Tech House', 'House'],
-      setCount: 3,
-    },
-    {
-      id: 'amelie-lens',
-      name: 'Amelie Lens',
-      image: 'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=600&auto=format&fit=crop&q=80',
-      bio: "Belgische techno superster, oprichter van het Lenske label en resident van 's werelds grootste festivals.",
-      genres: ['Techno', 'Hard Techno'],
-      setCount: 5,
-    },
-    {
-      id: 'armin-van-buuren',
-      name: 'Armin van Buuren',
-      image: 'https://images.unsplash.com/photo-1429962714451-bb934ecdc4ec?w=600&auto=format&fit=crop&q=80',
-      bio: 'Legendarische Nederlandse trance DJ, 5-voudig nummer 1 DJ van de wereld en presentator van A State Of Trance.',
-      genres: ['Trance', 'Progressive Trance', 'EDM'],
-      setCount: 8,
-    },
-  ];
-
-  await set('artists', 'all_djs', fallbackDJs, TTL.ARTIST);
-  return fallbackDJs;
+  const res = await authenticatedFetch(`${BASE}/api/discover/djs`);
+  if (!res.ok) throw new Error('DJ library unavailable');
+  const data = await res.json();
+  if (!Array.isArray(data.djs)) throw new Error('Invalid DJ library response');
+  return data.djs.map((d: any) => ({
+    id: d.id || d.dj_name.toLowerCase().replace(/\s+/g, '-'),
+    name: d.dj_name, image: d.image_url || d.logo_url || '', bio: d.bio || undefined,
+    genres: d.genres ? d.genres.split(',').map((g: string) => g.trim()).filter(Boolean) : ['Electronic'],
+    setCount: d.liveset_count || 1,
+  }));
+}
+const recentResource = resource<SetInfo>('sets', 'recent_sets_v2', fetchRecentSetsNetwork);
+const libraryResource = resource<ArtistInfo>('artists', 'all_djs', fetchDJsNetwork);
+export const subscribeRecentSets = recentResource.subscribe;
+export const subscribeLibrary = libraryResource.subscribe;
+export const getRecentSets = recentResource.load;
+export const getDJs = libraryResource.load;
+export async function invalidateDiscoveryCache(target: 'recent' | 'library' | 'all' = 'all'): Promise<void> {
+  await Promise.all([
+    target !== 'library' ? recentResource.invalidate() : Promise.resolve(),
+    target !== 'recent' ? libraryResource.invalidate() : Promise.resolve(),
+  ]);
 }
 
 export async function getDJDetail(djIdOrName: string): Promise<{ artist: ArtistInfo; sets: SetInfo[] }> {
@@ -881,4 +686,110 @@ export async function getDJDetail(djIdOrName: string): Promise<{ artist: ArtistI
   }
 
   return { artist, sets };
+}
+
+/**
+ * Validated read-only artist biography profile from `GET /api/discover/dj/{dj_name}`.
+ * Matches backend/beatmonkey-core/app/main.py (`discover_dj_by_name`, refresh=False).
+ */
+export interface ArtistBioProfile {
+  djName: string;
+  realName: string;
+  bio: string;
+  imageUrl: string;
+  logoUrl: string;
+  genres: string[];
+  knownEvents: string[];
+  festivalHistory: string[];
+  livesetCount: number;
+}
+
+function splitCsvUnique(value: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of value.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+function safeImageUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/')) {
+    return trimmed;
+  }
+  return '';
+}
+
+function optionalStringField(obj: Record<string, unknown>, key: string): string | null {
+  const v = obj[key];
+  if (v === undefined || v === null) return '';
+  return typeof v === 'string' ? v.trim() : null;
+}
+
+export function parseArtistBioResponse(raw: unknown, fallbackName: string): ArtistBioProfile | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  // Require at least one canonical key from GET /api/discover/dj/{dj_name}
+  if (!('dj_name' in obj || 'bio' in obj || 'genres' in obj || 'livesets' in obj)) return null;
+
+  const djName = optionalStringField(obj, 'dj_name');
+  const realName = optionalStringField(obj, 'real_name');
+  const bio = optionalStringField(obj, 'bio');
+  const imageUrl = optionalStringField(obj, 'image_url');
+  const logoUrl = optionalStringField(obj, 'logo_url');
+  const genresRaw = optionalStringField(obj, 'genres');
+  const additionalGenresRaw = optionalStringField(obj, 'additional_genres');
+  const knownEventsRaw = optionalStringField(obj, 'known_events');
+  const festivalHistoryRaw = optionalStringField(obj, 'festival_history');
+
+  if (
+    djName === null || realName === null || bio === null || imageUrl === null ||
+    logoUrl === null || genresRaw === null || additionalGenresRaw === null ||
+    knownEventsRaw === null || festivalHistoryRaw === null
+  ) {
+    return null;
+  }
+  if ('livesets' in obj && obj.livesets !== undefined && obj.livesets !== null && !Array.isArray(obj.livesets)) {
+    return null;
+  }
+
+  const genres = splitCsvUnique([genresRaw, additionalGenresRaw].filter(Boolean).join(','));
+  const knownEvents = splitCsvUnique(knownEventsRaw);
+  const festivalHistory = splitCsvUnique(festivalHistoryRaw);
+
+  return {
+    djName: djName || fallbackName,
+    realName,
+    bio,
+    imageUrl: safeImageUrl(imageUrl),
+    logoUrl: safeImageUrl(logoUrl),
+    genres,
+    knownEvents,
+    festivalHistory,
+    livesetCount: Array.isArray(obj.livesets) ? obj.livesets.length : 0,
+  };
+}
+
+/**
+ * Read-only artist biography lookup via `GET /api/discover/dj/{dj_name}` (never passes refresh=true).
+ */
+export async function getArtistBio(djName: string, signal?: AbortSignal): Promise<ArtistBioProfile> {
+  const trimmed = djName.trim();
+  if (!trimmed) throw new Error('Missing artist name');
+  const generation = discoveryGeneration;
+  const res = await authenticatedFetch(`${BASE}/api/discover/dj/${encodeURIComponent(trimmed)}`, { signal });
+  if (generation !== discoveryGeneration) throw new Error('Account changed');
+  if (!res.ok) throw new Error(`Artist biography unavailable (${res.status})`);
+  const data = await res.json();
+  if (generation !== discoveryGeneration) throw new Error('Account changed');
+  const parsed = parseArtistBioResponse(data, trimmed);
+  if (!parsed) throw new Error('Invalid artist biography response');
+  return parsed;
 }

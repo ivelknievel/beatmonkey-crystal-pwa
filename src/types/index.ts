@@ -1,7 +1,9 @@
-export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
+export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'blocked' | 'error';
 
 export interface SetInfo {
   id: string;
+  /** Explicit stream/song identity; id remains the album identity. */
+  songId?: string;
   title: string;
   artist: string;
   coverArt: string;
@@ -19,12 +21,15 @@ export interface TrackCue {
   artist: string;
   timeSec: number;
   spotifyUri?: string;
+  durationSec?: number;
+  timestamp?: number;
   isActive?: boolean;
 }
 
 export interface AudioState {
   status: PlayerStatus;
   currentSetId: string | null;
+  currentSongId?: string | null;
   currentSet: SetInfo | null;
   currentTime: number;
   duration: number;

@@ -22,3 +22,24 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# Local configuration and generated verification artifacts
+.env
+.env.*
+!.env.example
+/test-results/
+/playwright-report/
+*.tsbuildinfo
+
+# Python test caches
+__pycache__/
+*.py[cod]
+
+# White Label dev slice build output (never deployed from here)
+/dist-wl/
+
+# Synthetic demo build output
+/dist-wl-demo/

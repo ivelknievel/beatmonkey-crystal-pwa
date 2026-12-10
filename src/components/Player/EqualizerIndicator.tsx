@@ -1,48 +1,65 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export interface EqualizerIndicatorProps {
   color?: string;
   barCount?: number;
-  className?: string;
+  isPlaying?: boolean;
 }
 
-export const EqualizerIndicator: React.FC<EqualizerIndicatorProps> = ({
+const STATIC_HEIGHTS = [6, 11, 8];
+
+function getStaticHeights(barCount: number): number[] {
+  return Array.from({ length: barCount }, (_, i) => STATIC_HEIGHTS[i % STATIC_HEIGHTS.length]);
+}
+
+function getAnimatedHeights(barCount: number, step: number): number[] {
+  return Array.from({ length: barCount }, (_, i) => {
+    const rand = Math.random() * 14 + 4;
+    const staticH = STATIC_HEIGHTS[i % STATIC_HEIGHTS.length];
+    return rand === staticH ? ((staticH + step + i) % 14) + 4 : rand;
+  });
+}
+
+export function EqualizerIndicator({
   color = '#FF4081',
   barCount = 3,
-  className = '',
-}) => {
-  const [heights, setHeights] = useState<number[]>(() =>
-    Array.from({ length: barCount }, () => Math.floor(Math.random() * 15) + 4)
-  );
+  isPlaying = false,
+}: EqualizerIndicatorProps) {
+  const [heights, setHeights] = useState<number[]>(getStaticHeights(barCount));
 
   useEffect(() => {
+    if (!isPlaying) {
+      setHeights(getStaticHeights(barCount));
+      return;
+    }
+    let step = 1;
+    setHeights(getAnimatedHeights(barCount, step));
     const interval = setInterval(() => {
-      setHeights(
-        Array.from({ length: barCount }, () => Math.floor(Math.random() * 15) + 4)
-      );
+      step += 1;
+      setHeights(getAnimatedHeights(barCount, step));
     }, 350);
-
     return () => clearInterval(interval);
-  }, [barCount]);
+  }, [barCount, isPlaying]);
 
   return (
     <div
-      className={`inline-flex items-end gap-[2px] h-[22px] px-1 select-none pointer-events-none ${className}`}
+      className="flex items-end gap-[2px] h-[22px] px-1"
+      data-playing={isPlaying ? 'true' : 'false'}
       aria-hidden="true"
     >
       {heights.map((h, i) => (
-        <span
+        <div
           key={i}
-          className="w-[2.5px] rounded-[1px] block shrink-0"
+          className="w-[2.5px] rounded-[1px]"
           style={{
             height: `${h}px`,
             backgroundColor: color,
-            transition: 'height 350ms ease-in-out',
+            transition: isPlaying ? 'height 350ms ease-in-out' : 'none',
           }}
         />
       ))}
     </div>
   );
-};
+}
 
 export default EqualizerIndicator;
