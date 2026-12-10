@@ -43,3 +43,8 @@ __pycache__/
 
 # Synthetic demo build output
 /dist-wl-demo/
+
+# nooit committen: lokale env en testuitvoer
+.env
+.env.*
+test-results/
