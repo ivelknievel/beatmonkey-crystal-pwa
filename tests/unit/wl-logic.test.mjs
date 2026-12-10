@@ -110,31 +110,50 @@ test('all four themes meet WCAG AA for the semantic text pairs (HANDOFF §10.2)'
   }
 });
 
-test('isolation: WL build has its own scope, no service worker, no manifest, no /app/ coupling', () => {
+test('isolation: WL ships its own manifest + worker scoped to WL_BASE, never Crystal /app/', () => {
   const cfg = read('vite.wl.config.ts');
   assert.match(cfg, /export const WL_BASE = process\.env\.WL_BASE \|\| '\/wl-dev\/'/);
   assert.match(cfg, /base: WL_BASE/);
   assert.match(cfg, /publicDir: false/);
   assert.match(cfg, /dist-wl/);
+  // Own app identity, generated with WL_BASE baked in — Crystal's public/ files stay out.
+  assert.match(cfg, /manifest\.webmanifest/);
+  assert.match(cfg, /fileName: 'sw\.js'/);
+  assert.doesNotMatch(cfg, /fileName: 'manifest\.json'/, 'WL must not reuse the Crystal manifest filename');
+  assert.doesNotMatch(cfg, /fileName: 'service-worker\.js'/, "WL must not reuse Crystal's worker filename");
   const html = read('wl/index.html');
+  // A static manifest link would break under a different base: it is injected at build time.
   assert.doesNotMatch(html, /rel=["']manifest/);
   assert.doesNotMatch(html, /cdn\.|importmap/);
+  assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/);
+  assert.match(html, /name="apple-mobile-web-app-title"/);
   const files = [];
   const walk = d => readdirSync(d).forEach(f => { const p = path.join(d, f); statSync(p).isDirectory() ? walk(p) : /\.(tsx?|css)$/.test(f) && files.push(p); });
   walk(path.join(root, 'src/whitelabel'));
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
-    assert.doesNotMatch(src, /serviceWorker\.register\s*\(/, `${f} must not register a service worker`);
-    assert.doesNotMatch(src, /['"`]\/app\//, `${f} must not reference the production /app/ scope`);
-    assert.doesNotMatch(src, /caches\.(open|delete|keys)/, `${f} must not touch Cache Storage`);
+    assert.doesNotMatch(src, /['"`]\/app\//, `${f} must not hardcode the Crystal /app/ scope`);
+    assert.doesNotMatch(src, /beatmonkey-shell-/, `${f} must not touch Crystal's cache prefix`);
+    for (const [, cacheName] of src.matchAll(/caches\.open\(\s*['"]([^'"]+)['"]/g)) {
+      assert.match(cacheName, /^bm-/, `${f} must only open WL-owned caches, found "${cacheName}"`);
+    }
     assert.doesNotMatch(src, /fonts\.googleapis|fonts\.gstatic/, `${f} must not load remote fonts`);
   }
   const main = read('src/whitelabel/main.tsx');
+  assert.match(main, /register\(`\$\{WL_BASE\}sw\.js`, \{ scope: WL_BASE \}\)/, 'the WL worker must register under its own base only');
+  assert.match(main, /!import\.meta\.env\.PROD \|\| WL_BASE\.includes\('wl-dev'\)/, 'dev and /wl-dev/ preview must not register a worker');
   assert.match(main, /r\.scope\.startsWith\(ownScope\)/, 'only own-scope registrations may be removed');
-  if (existsSync(path.join(root, 'dist-wl'))) {
-    assert.equal(existsSync(path.join(root, 'dist-wl/service-worker.js')), false);
-    assert.equal(existsSync(path.join(root, 'dist-wl/manifest.json')), false);
-    assert.doesNotMatch(readFileSync(path.join(root, 'dist-wl/index.html'), 'utf8'), /\/app\//);
+  const dist = path.join(root, 'dist-wl');
+  if (existsSync(path.join(dist, 'index.html'))) {
+    assert.equal(existsSync(path.join(dist, 'service-worker.js')), false, "Crystal's worker must never be copied into a WL build");
+    const built = readFileSync(path.join(dist, 'index.html'), 'utf8');
+    const link = built.match(/rel="manifest" href="([^"]+)"/);
+    assert.ok(link, 'built WL index must link its manifest');
+    const manifest = JSON.parse(readFileSync(path.join(dist, 'manifest.webmanifest'), 'utf8'));
+    assert.equal(manifest.scope, link[1].replace('manifest.webmanifest', ''), 'manifest scope must match the injected base');
+    assert.equal(manifest.start_url, manifest.scope, 'start_url must stay inside the WL scope');
+    assert.equal(manifest.display, 'standalone');
+    for (const size of ['192x192', '512x512']) assert.ok(manifest.icons.some(i => i.sizes === size), `manifest needs a ${size} icon`);
   }
 });
 

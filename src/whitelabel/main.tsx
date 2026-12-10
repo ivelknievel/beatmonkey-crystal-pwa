@@ -6,20 +6,41 @@ import { setAccountScope } from '../services/discoveryApi';
 import { createWlRouter } from './router';
 
 /**
- * White Label DEV entry. Hard isolation rules (do not relax without review):
- * 1. Never call navigator.serviceWorker.register — the WL slice has NO service worker.
- * 2. Only ever unregister registrations inside our own `/wl-dev/` scope; the
- *    production worker (scope /app/), its caches and manifest are never touched or adopted.
+ * White Label app identity and service-worker lifecycle.
+ *
+ * The deployed build is a real installable app: its manifest and worker are generated
+ * by vite.wl.config.ts (wlWebApp) with WL_BASE baked in, and the worker only claims
+ * that same base.
+ *
+ * Isolation rules that still hold (do not relax without review):
+ * 1. Local dev and the `/wl-dev/` preview never register a worker — they only remove
+ *    registrations inside their own scope.
+ * 2. Crystal's scope, manifest and caches are never adopted or touched.
  */
-async function ensureNoWlServiceWorker(): Promise<void> {
+const WL_BASE = import.meta.env.BASE_URL;
+
+async function removeOwnRegistrations(): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
   try {
-    const ownScope = `${location.origin}${import.meta.env.BASE_URL}`;
+    const ownScope = `${location.origin}${WL_BASE}`;
     const regs = await navigator.serviceWorker.getRegistrations();
     await Promise.all(regs.filter(r => r.scope.startsWith(ownScope)).map(r => r.unregister()));
   } catch { /* not available (e.g. insecure context) */ }
 }
-void ensureNoWlServiceWorker();
+
+async function syncWlServiceWorker(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  // Only a production build served from a real app base owns a worker.
+  if (!import.meta.env.PROD || WL_BASE.includes('wl-dev')) {
+    await removeOwnRegistrations();
+    return;
+  }
+  try {
+    await navigator.serviceWorker.register(`${WL_BASE}sw.js`, { scope: WL_BASE });
+  } catch { /* the app stays installable; offline shell is the only loss */ }
+}
+
+void syncWlServiceWorker();
 
 // Same account scoping as the production entry: discovery caches are per account.
 setAccountScope(useAuthStore.getState().accountScope);
