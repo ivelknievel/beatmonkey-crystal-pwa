@@ -3,7 +3,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 // White Label dev slice — browser tests against the LOCAL preview build (127.0.0.1:4185).
 // Synthetic fixtures only; the harness (fixtures.ts) fails a test on any production or
 // external traffic, /app/ request, page error, console error or service worker.
-import { fixtures, login, tab, shot, clean, UNSORTED } from './fixtures';
+import { fixtures, login, tab, shot, clean, skipSplash, UNSORTED } from './fixtures';
 
 test('shell: sign in, four working tabs, Dig content, no service worker, no production traffic', async ({ page, context }, info) => {
   const watch = await fixtures(context, page);
@@ -61,6 +61,7 @@ test('shell: sign in, four working tabs, Dig content, no service worker, no prod
 
 async function shotLogin(page: Page, info: TestInfo) {
   await page.goto('/wl-dev/');
+  await skipSplash(page);
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await page.waitForTimeout(300);
   await shot(page, info, '00-login');

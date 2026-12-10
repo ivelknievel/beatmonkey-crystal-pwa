@@ -1,0 +1,173 @@
+/* White Label startup splash — mirrored from the Android reference SplashScreen.kt.
+   Geometry and timings are the reference constants: 310dp stage, 264dp platter
+   (85.2% of the stage), 56% label, 750ms drop, 2600ms spin, tonearm -28° → 4° at
+   1000ms+1000ms, wordmark at 1600ms/420ms, hand-over at 4200ms. */
+
+.wl-app .wl-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) 24px calc(28px + env(safe-area-inset-bottom, 0px));
+  background: var(--wl-booth);
+  color: var(--wl-booth-ink);
+  border: 0;
+  text-align: center;
+  font: inherit;
+  appearance: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wl-app .wl-splash:focus-visible { outline: 2px solid var(--wl-booth-ink); outline-offset: -8px; }
+
+.wl-app .wl-splash .sp-top { height: 16px; flex: none; }
+.wl-app .wl-splash .sp-block { display: flex; flex-direction: column; align-items: center; }
+
+/* Stage, platter and label sizes derive from the reference dp values. */
+.wl-app .wl-splash { --sp-stage: min(310px, calc(100vw - 48px)); --sp-platter: calc(var(--sp-stage) * 0.852); --sp-label: calc(var(--sp-platter) * 0.56); }
+
+.wl-app .wl-splash .sp-stage { position: relative; width: var(--sp-stage); height: var(--sp-stage); display: grid; place-items: center; }
+
+/* Theme waveMid glow at 28% (Android GLOW_ALPHA), fading through 58% to transparent. */
+.wl-app .wl-splash .sp-glow {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--wl-wave-mid) 28%, transparent) 0%,
+    color-mix(in srgb, var(--wl-wave-mid) 11.8%, transparent) 58%,
+    transparent 100%);
+}
+
+.wl-app .wl-splash .sp-drop {
+  position: relative; width: var(--sp-platter); height: var(--sp-platter);
+  display: grid; place-items: center;
+  animation: sp-drop 750ms cubic-bezier(.22, 1.16, .36, 1) both;
+}
+
+.wl-app .wl-splash .sp-disc {
+  position: relative; width: 100%; height: 100%; border-radius: 50%;
+  background-color: #0A0A0A;
+  /* Concentric grooves from the label edge outward (0.8px line every 2.3px, three alphas). */
+  background-image: repeating-radial-gradient(circle closest-side,
+    rgba(255, 255, 255, .045) 0 .8px, transparent .8px 2.3px,
+    rgba(255, 255, 255, .059) 2.3px 3.1px, transparent 3.1px 4.6px,
+    rgba(255, 255, 255, .073) 4.6px 5.4px, transparent 5.4px 6.9px);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .14);
+  animation: sp-spin 2600ms linear infinite;
+}
+
+/* Specular sheen lives inside the spinning disc so the rotation reads. Stops follow the
+   Android sweepGradient ramps (0.00/0.10/0.20 and 0.52/0.62/0.72), so the highlight is a
+   soft sweep and not a hard band. */
+.wl-app .wl-splash .sp-sheen {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg,
+    transparent 0deg,
+    rgba(255, 255, 255, .11) 36deg,
+    transparent 72deg,
+    transparent 187.2deg,
+    rgba(255, 255, 255, .09) 223.2deg,
+    transparent 259.2deg,
+    transparent 360deg);
+}
+
+.wl-app .wl-splash .sp-label {
+  position: absolute; width: var(--sp-label); height: var(--sp-label); border-radius: 50%;
+  background: #151311;
+  border: 2px solid rgba(238, 233, 223, .22);
+  display: grid; place-items: center; overflow: hidden;
+}
+
+.wl-app .wl-splash .sp-seal {
+  width: 74%; height: 74%; object-fit: contain;
+  filter: grayscale(1) contrast(1.28) brightness(.93);
+}
+
+.wl-app .wl-splash .sp-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wl-app .wl-splash .sp-ring text {
+  fill: #EEE9DF;
+  font-family: var(--f-mono);
+  font-weight: 700;
+  font-size: 17.6px;
+  letter-spacing: .14em;
+}
+
+.wl-app .wl-splash .sp-spindle {
+  position: absolute; width: 10px; height: 10px; border-radius: 50%;
+  background: #070707; border: 2px solid #8A8378;
+}
+
+/* Tonearm: pivot at 86%/14% of the stage, arm down 56%, head at the end. */
+.wl-app .wl-splash .sp-arm {
+  position: absolute; left: 86%; top: 14%;
+  width: 5.5px; height: 56%; margin-left: -2.75px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #D2CCC0, #8A847B);
+  transform-origin: 50% 0;
+  transform: rotate(-28deg);
+  animation: sp-arm 1000ms cubic-bezier(.4, 0, .2, 1) 1000ms both;
+}
+
+.wl-app .wl-splash .sp-arm-head {
+  position: absolute; left: 50%; bottom: -2px;
+  width: 20px; height: 30px; margin-left: -10px;
+  border-radius: 3px;
+  background: #1A1816; border: 1.8px solid #C8C1B4;
+  transform-origin: 50% 0;
+  transform: rotate(-16deg);
+}
+
+.wl-app .wl-splash .sp-pivot {
+  position: absolute; left: 86%; top: 14%;
+  width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #9E988E, #3A3631);
+}
+
+.wl-app .wl-splash .sp-wordmark {
+  margin-top: 18px;
+  font-family: var(--f-stamp);
+  font-size: 34px;
+  letter-spacing: 1px;
+  line-height: 1;
+  color: var(--wl-booth-ink);
+  opacity: 0;
+  animation: sp-wordmark 420ms cubic-bezier(.4, 0, .2, 1) 1600ms forwards;
+}
+
+.wl-app .wl-splash .sp-skip {
+  padding-bottom: 8px;
+  font: 700 11px var(--f-mono);
+  letter-spacing: 2.2px;
+  color: var(--wl-booth-ink2);
+}
+
+@keyframes sp-drop {
+  from { transform: translateY(-110%) scale(1.22); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes sp-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes sp-arm {
+  from { transform: rotate(-28deg); }
+  to { transform: rotate(4deg); }
+}
+@keyframes sp-wordmark {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Reduced motion: keep the hand-over timing, show the settled frame. */
+@media (prefers-reduced-motion: reduce) {
+  .wl-app .wl-splash .sp-drop,
+  .wl-app .wl-splash .sp-disc,
+  .wl-app .wl-splash .sp-arm,
+  .wl-app .wl-splash .sp-wordmark { animation: none; }
+  .wl-app .wl-splash .sp-drop { transform: none; opacity: 1; }
+  .wl-app .wl-splash .sp-arm { transform: rotate(4deg); }
+  .wl-app .wl-splash .sp-wordmark { opacity: 1; }
+}

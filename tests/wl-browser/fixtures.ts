@@ -437,8 +437,17 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
   return watch;
 }
 
+/** The startup splash covers the app for 4.2s; tapping it is the real user's "TAP TO SKIP". */
+export async function skipSplash(page: Page) {
+  const splash = page.getByTestId('wl-splash');
+  if (await splash.count() === 0) return;
+  await splash.click({ timeout: 3000 }).catch(() => undefined);
+  await expect(splash).toHaveCount(0, { timeout: 5000 });
+}
+
 export async function login(page: Page) {
   await page.goto('/wl-dev/');
+  await skipSplash(page);
   await page.getByLabel('Username', { exact: true }).fill('fixture-user');
   await page.getByLabel('Password', { exact: true }).fill('synthetic-fixture-only'); // not a real credential
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { useAuthStore } from '../stores/useAuthStore';
 import { usePlayerStore } from '../stores/playerStore';
@@ -11,6 +11,7 @@ import { useWlLibraryLoader } from './data/library';
 import { TabBar } from './components/TabBar';
 import { MiniDeck } from './components/MiniDeck';
 import { BoothPlayer } from './components/booth/BoothPlayer';
+import { WlSplash } from './components/WlSplash';
 import { WlLogin } from './screens/WlLogin';
 import { wlGoogleCallbackPath } from './googleAuth';
 import { startFavouriteSync } from './data/favourites';
@@ -106,6 +107,7 @@ export function WlShell() {
   const outboxCounts = outboxSummary(outbox);
   const updateReady = useWlUpdateStore(s => s.ready);
   const updateDeferred = useWlUpdateStore(s => s.deferred);
+  const [splashDone, setSplashDone] = useState(false);
   useWlLibraryLoader(isAuthenticated);
   useDeckTracklist();
 
@@ -158,6 +160,8 @@ export function WlShell() {
       {import.meta.env.BASE_URL === '/wl-dev/' && <DevSidePanel />}
       <div className="wl-app" data-theme={theme} style={vars as React.CSSProperties}>
         {body}
+        {/* Same startup splash as the Android app: 4.2s of vinyl, tap to skip. */}
+        {!splashDone && <WlSplash onDone={() => setSplashDone(true)} />}
       </div>
     </div>
   );
