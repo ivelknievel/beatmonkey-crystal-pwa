@@ -419,6 +419,19 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
       return;
     }
     if (url.pathname === '/api/tracklist/resolve') { await json({ found: false }); return; }
+    if (url.pathname === '/api/recording/source') {
+      // Set page menu: a verified video for the playing album, a search query otherwise.
+      const albumId = url.searchParams.get('album_id') ?? '';
+      const album = [...ALBUMS, ...EXTRA_ALBUMS, LONG].find(a => a.id === albumId);
+      await json({
+        found: Boolean(album && album.id === PLAY.id),
+        youtube_url: album && album.id === PLAY.id ? 'https://www.youtube.com/watch?v=fixtureVideo' : null,
+        search_query: album ? `${album.artist} ${album.name}` : 'fixture query',
+        song_id: album?.song[0]?.id ?? null,
+        album_id: albumId,
+      });
+      return;
+    }
     await json({ detail: 'No synthetic fixture for this endpoint' }, 404);
   });
   return watch;

@@ -15,6 +15,10 @@ export function ActionSheet({ title, subtitle, actions, onClose }: { title: stri
   closeRef.current = onClose;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
+    // A modal sheet must not let the page scroll underneath it (focus alone can do that).
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    root.style.overflow = 'hidden';
     ref.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); closeRef.current(); }
@@ -27,7 +31,7 @@ export function ActionSheet({ title, subtitle, actions, onClose }: { title: stri
       }
     };
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); previous?.focus?.(); };
+    return () => { document.removeEventListener('keydown', onKey); root.style.overflow = previousOverflow; previous?.focus?.(); };
   }, []);
   return (
     <>
