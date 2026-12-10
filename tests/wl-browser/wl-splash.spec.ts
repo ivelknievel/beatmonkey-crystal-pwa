@@ -49,6 +49,24 @@ test('startup splash: dark booth screen, seal, wordmark, tap to skip', async ({ 
   expect(wordmark['animation-delay']).toBe('1.6s');
   expect(wordmark['animation-duration']).toBe('0.42s');
 
+  // The reference centres the label inside the platter (Alignment.Center) — no nudge.
+  // Regression guard: an absolutely positioned label without offsets sat 73px right and
+  // 37px low on production before this was pinned.
+  const centres = await page.evaluate(() => {
+    const c = (s: string) => {
+      const el = document.querySelector(s) as HTMLElement | null;
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    };
+    return { disc: c('.wl-splash .sp-disc'), label: c('.wl-splash .sp-label'), seal: c('.wl-splash .sp-seal'), spindle: c('.wl-splash .sp-spindle') };
+  });
+  for (const part of ['label', 'seal', 'spindle'] as const) {
+    expect(centres[part], `${part} exists`).not.toBeNull();
+    expect(Math.abs(centres[part]!.x - centres.disc!.x), `${part} centred horizontally`).toBeLessThan(1.5);
+    expect(Math.abs(centres[part]!.y - centres.disc!.y), `${part} centred vertically`).toBeLessThan(1.5);
+  }
+
   // Tap to skip is the Android behaviour and must land on the login screen.
   await splash.click();
   await expect(splash).toHaveCount(0);

@@ -75,7 +75,8 @@
 }
 
 .wl-app .wl-splash .sp-label {
-  position: absolute; width: var(--sp-label); height: var(--sp-label); border-radius: 50%;
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: var(--sp-label); height: var(--sp-label); border-radius: 50%;
   background: #151311;
   border: 2px solid rgba(238, 233, 223, .22);
   display: grid; place-items: center; overflow: hidden;
