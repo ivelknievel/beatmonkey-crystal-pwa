@@ -15,13 +15,24 @@ test('booth: cast mints a signed stream url and restores the normal stream on di
   const watch = await fixtures(context, page, { toneAudio: true });
   await page.addInitScript(() => {
     const perElement = new WeakMap<HTMLMediaElement, Record<string, unknown>>();
-    const make = () => {
+    const make = (el: HTMLMediaElement) => {
       const listeners = new Set<() => void>();
       const fake: Record<string, unknown> = {
         state: 'disconnected',
+        // A reachable target, so the app takes the prompt path instead of the no-device path.
+        watchAvailability: async (cb: (available: boolean) => void) => {
+          (window as any).__castAvailable = true;
+          cb(true);
+          return 1;
+        },
+        cancelWatchAvailability: async () => undefined,
         addEventListener: (type: string, fn: () => void) => { if (type === 'statechange') listeners.add(fn); },
         removeEventListener: (type: string, fn: () => void) => { if (type === 'statechange') listeners.delete(fn); },
         prompt: async () => {
+          // Record what the element was playing when the picker opened: it must still be the
+          // normal stream, because prompt() has to run inside the click's user activation
+          // before any await touches the element.
+          (window as any).__castPromptSrc = el.src;
           fake.state = 'connected';
           listeners.forEach(fn => fn());
         },
@@ -35,7 +46,7 @@ test('booth: cast mints a signed stream url and restores the normal stream on di
     Object.defineProperty(HTMLMediaElement.prototype, 'remote', {
       configurable: true,
       get(this: HTMLMediaElement) {
-        if (!perElement.has(this)) perElement.set(this, make());
+        if (!perElement.has(this)) perElement.set(this, make(this));
         return perElement.get(this);
       },
     });
@@ -63,6 +74,11 @@ test('booth: cast mints a signed stream url and restores the normal stream on di
 
   await castButton.click();
 
+  // The picker opened on the normal stream: no token mint / source swap burned the activation.
+  const promptSrc = await page.evaluate(() => (window as any).__castPromptSrc as string);
+  expect(promptSrc, 'picker opens before the source swap').not.toContain('/api/cast/stream');
+  expect(promptSrc).toContain('id=fx-song-01');
+
   // The engine swaps the element to the short-lived signed url, not to the credentialed stream.
   await expect.poll(async () => (await audioState(page)).src, { message: 'signed cast url in <audio>' })
     .toContain('/api/cast/stream?t=fixture-token');
@@ -83,6 +99,56 @@ test('booth: cast mints a signed stream url and restores the normal stream on di
   await expect.poll(async () => (await audioState(page)).ready).toBeGreaterThan(0);
 
   await expect(booth.getByRole('button', { name: 'Cast to a TV' })).toBeEnabled();
+  await clean(watch, page);
+});
+
+test('booth: with no reachable cast target the click explains it instead of silently cancelling', async ({ page, context }) => {
+  const watch = await fixtures(context, page, { toneAudio: true });
+  await page.addInitScript(() => {
+    const perElement = new WeakMap<HTMLMediaElement, Record<string, unknown>>();
+    const make = () => {
+      const fake: Record<string, unknown> = {
+        state: 'disconnected',
+        watchAvailability: async (cb: (available: boolean) => void) => {
+          cb(false); // nothing on this network
+          return 1;
+        },
+        cancelWatchAvailability: async () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        prompt: async () => {
+          (window as any).__castPromptCalled = true;
+        },
+      };
+      return fake;
+    };
+    Object.defineProperty(HTMLMediaElement.prototype, 'remote', {
+      configurable: true,
+      get(this: HTMLMediaElement) {
+        if (!perElement.has(this)) perElement.set(this, make());
+        return perElement.get(this);
+      },
+    });
+  });
+
+  await login(page);
+  await page.goto(`/wl-dev/dig/set/${PLAY.id}`);
+  await page.getByRole('button', { name: 'Play set', exact: true }).click();
+  await expect.poll(async () => (await audioState(page)).src).toContain('id=fx-song-01');
+  await page.getByTestId('wl-minideck').getByRole('button', { name: /^Open player:/ }).click();
+  const booth = page.getByTestId('wl-booth');
+  await expect(booth).toBeVisible();
+  await booth.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+
+  const castButton = booth.getByRole('button', { name: 'Cast to a TV' });
+  await expect(castButton).toBeVisible();
+  await castButton.click();
+
+  await expect(page.getByRole('status').filter({ hasText: 'Geen cast-apparaat gevonden' })).toBeVisible({ timeout: 5000 });
+  expect(await page.evaluate(() => (window as any).__castPromptCalled ?? false)).toBe(false);
+  // Playback keeps running on the normal stream: a failed cast never interrupts the music.
+  await expect.poll(async () => (await audioState(page)).src).not.toContain('/api/cast/stream');
+  await expect.poll(async () => (await audioState(page)).paused).toBe(false);
   await clean(watch, page);
 });
 

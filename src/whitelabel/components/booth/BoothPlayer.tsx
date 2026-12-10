@@ -25,7 +25,7 @@ import {
   youtubeSearchUrl,
   type ArtistCheck,
 } from '../../lib/wlActions';
-import { canCastLabel, mapCastError, resolveCastAction } from '../../lib/wlCast';
+import { CAST_MESSAGES, canCastLabel, mapCastError, resolveCastAction } from '../../lib/wlCast';
 import { BoothTracklistSheet } from './BoothTracklistSheet';
 import { ArtistBioSheet } from './ArtistBioSheet';
 import { ArtistGateDialog } from './ArtistGateDialog';
@@ -170,8 +170,15 @@ export function BoothPlayer() {
   const [offlineSaved, setOfflineSaved] = useState(false);
   const [offlineBusy, setOfflineBusy] = useState(false);
   const [castBusy, setCastBusy] = useState(false);
+  const [castAvailable, setCastAvailable] = useState<boolean | null>(null);
   const [undo, setUndo] = useState<{ t: number; key: number } | null>(null);
   useEffect(() => { if (set) setOfflineSaved(isOfflineSaved(set.id)); }, [set?.id]);
+  // Watch whether a cast target is reachable; the element only exists once playback started,
+  // so re-subscribe whenever the current song changes.
+  useEffect(() => {
+    if (!canCast()) return undefined;
+    return AudioEngine.watchCastAvailability(setCastAvailable);
+  }, [currentSongId]);
   const rootRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const vizBtnRef = useRef<HTMLButtonElement>(null);
@@ -276,18 +283,42 @@ export function BoothPlayer() {
       toast(mapCastError(null, 'token'));
       return;
     }
+
+    // No device on this network: say so instead of letting the browser dismiss its own picker.
+    if (castAvailable === false) {
+      toast(CAST_MESSAGES.noDevice);
+      return;
+    }
+
     setCastBusy(true);
+
+    // The picker must open inside the click's transient user activation. Any await before
+    // prompt() - minting the token, loading metadata, even play() honouring autoplay - spends
+    // that activation, and Chrome then rejects the prompt at once ("prompt was dismissed"),
+    // which used to surface as "Casten geannuleerd" without a device list ever appearing.
+    let pickDevice: Promise<void>;
+    try {
+      pickDevice = AudioEngine.promptCast();
+    } catch (err) {
+      setCastBusy(false);
+      toast(mapCastError(err, 'prompt'));
+      return;
+    }
+    // Awaited below; this stops an early rejection becoming an unhandled rejection meanwhile.
+    pickDevice.catch(() => undefined);
+
     let signedUrl: string;
     try {
       signedUrl = await requestCastStreamToken(castSongId);
     } catch (err) {
       toast(mapCastError(err, 'token'));
+      await AudioEngine.endCastMode();
       setCastBusy(false);
       return;
     }
     try {
+      await pickDevice;
       await AudioEngine.castCurrent(signedUrl);
-      await mediaEl.remote.prompt();
     } catch (err) {
       await AudioEngine.endCastMode();
       toast(mapCastError(err, 'prompt'));

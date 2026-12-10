@@ -32,6 +32,8 @@ const listeners = new Set<StateChangeCallback>();
 interface RemotePlaybackLike extends EventTarget {
   readonly state: 'connecting' | 'connected' | 'disconnected';
   prompt(): Promise<void>;
+  watchAvailability?(callback: (available: boolean) => void): Promise<number>;
+  cancelWatchAvailability?(id?: number): Promise<void>;
 }
 
 interface CastRestoreSnapshot {
@@ -618,6 +620,43 @@ export const AudioEngine = {
 
   getAudioElement(): HTMLAudioElement | null {
     return audio;
+  },
+
+  /**
+   * Opens the browser's remote-playback device picker.
+   * MUST be called synchronously from the click handler: Chrome/Android burns the transient
+   * user activation on the first media call (play()), after which prompt() rejects with
+   * NotAllowedError and the picker never appears.
+   */
+  async promptCast(): Promise<void> {
+    const remote = getRemotePlayback(audio);
+    if (!remote || typeof remote.prompt !== 'function') throw new Error('CAST_UNSUPPORTED');
+    await remote.prompt();
+  },
+
+  /**
+   * Starts watching whether a remote-playback device is reachable.
+   * Returns a stop function; `onChange` is called with the current availability.
+   * Browsers without watchAvailability() never call back.
+   */
+  watchCastAvailability(onChange: (available: boolean) => void): () => void {
+    const remote = getRemotePlayback(audio);
+    if (!remote || typeof remote.watchAvailability !== 'function') return () => undefined;
+    let stopped = false;
+    let watchId: number | null = null;
+    void remote
+      .watchAvailability((available) => {
+        if (!stopped) onChange(available);
+      })
+      .then((id) => {
+        watchId = id;
+        if (stopped) void remote.cancelWatchAvailability?.(id);
+      })
+      .catch(() => undefined);
+    return () => {
+      stopped = true;
+      if (watchId !== null) void remote.cancelWatchAvailability?.(watchId);
+    };
   },
 
   getCurrentTime(): number {
