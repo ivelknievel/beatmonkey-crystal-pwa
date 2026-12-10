@@ -16,7 +16,8 @@ test('shell: sign in, four working tabs, Dig content, no service worker, no prod
   await expect(page.getByRole('button', { name: new RegExp(`Unsorted · ${UNSORTED}`) })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Festival crates' })).toBeVisible();
   await expect(page.getByRole('heading', { name: "DJ's" })).toBeVisible();
-  await expect(page.getByText('SOURCE: /api/festivals')).toBeVisible();
+  await expect(page.getByText('FESTIVAL SPOTLIGHT')).toBeVisible();
+  await expect(page.locator('.wl-app [data-placeholder]')).toHaveCount(0);
   await page.waitForTimeout(400); // fonts + sleeve artwork settle
   await shot(page, info, '01-dig');
   await page.getByRole('heading', { name: 'Festival crates' }).scrollIntoViewIfNeeded();

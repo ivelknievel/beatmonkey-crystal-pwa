@@ -7,7 +7,6 @@ import { useWlUiStore } from '../state/wlUiStore';
 import { useWlNavigate } from '../state/nav';
 import { CrateDigger } from '../components/CrateDigger';
 import { ResumeCard } from '../components/ResumeCard';
-import { PlaceholderTag } from '../components/Placeholder';
 import { IconFwd, IconSearch } from '../components/icons';
 import apeSeal from '../assets/ape-seal.png';
 
@@ -88,6 +87,9 @@ export function DigScreen() {
   };
   const openSet = (s: WlSet) => go(`/dig/set/${encodeURIComponent(s.id)}`);
   const spotlight = festivals[0];
+  // The shell holds exactly one deck, so a rendered resume card is one set in progress.
+  // Keep the count derived (and pluralised) instead of hardcoding the sentence.
+  const inProgressCount = resume ? 1 : 0;
 
   return (
     <div className="screen-dig">
@@ -99,7 +101,10 @@ export function DigScreen() {
 
       {resume && (
         <section aria-labelledby="h-turntable">
-          <div className="h-sec"><h2 id="h-turntable">On the turntable</h2><span className="kicker">1 set in progress</span></div>
+          <div className="h-sec">
+            <h2 id="h-turntable">On the turntable</h2>
+            <span className="kicker">{inProgressCount} {inProgressCount === 1 ? 'set' : 'sets'} in progress</span>
+          </div>
           <div className="resumes">
             <ResumeCard set={resume.set} position={currentTime} duration={resume.dur} isPlaying={isPlaying}
               onToggle={() => togglePlay()} onOpen={() => openSet(resume.set)} />
@@ -133,7 +138,7 @@ export function DigScreen() {
       {spotlight && (
         <button type="button" className="spot" onClick={() => pickCrate(spotlight.name)} aria-label={`Festival spotlight: ${spotlight.name}. Show its crate`}>
           <div className="in">
-            <div className="k">FESTIVAL SPOTLIGHT <PlaceholderTag>SOURCE: /api/festivals</PlaceholderTag></div>
+            <div className="k">FESTIVAL SPOTLIGHT</div>
             <div className="h">{spotlight.name}</div>
             <div className="s">{[spotlight.date, spotlight.description].filter(Boolean).join(' · ') || 'Festival crate'} · dig in →</div>
           </div>

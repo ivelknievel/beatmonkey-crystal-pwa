@@ -40,6 +40,7 @@ __pycache__/
 
 # White Label dev slice build output (never deployed from here)
 /dist-wl/
+/dist-release/
 
 # Synthetic demo build output
 /dist-wl-demo/
