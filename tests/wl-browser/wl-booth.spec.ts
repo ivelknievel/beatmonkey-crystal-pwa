@@ -303,9 +303,11 @@ test('booth: set without tracklist, no artwork — explicit empty states and pla
   await bshot(page, info, '17-booth-sheet-empty');
   await b.getByRole('button', { name: 'Close tracklist' }).click();
 
-  const toast = page.locator('.toast.on');
-  await b.getByRole('button', { name: /^Cast/ }).click();
-  await expect(toast).toContainText('PLACEHOLDER · Cast / Sonos output is not available');
+  // Cast button: parity with Android — the same icon stays, no visible label, and the web booth
+  // must never advertise Sonos any more. The real cast flow is covered by wl-cast.spec.ts.
+  await expect(b.getByRole('button', { name: 'Cast to a TV' })).toBeVisible();
+  await expect(page.locator('.wl-app')).not.toContainText('Sonos');
+  await expect(page.locator('.wl-app')).not.toContainText('not available in the web booth');
   await b.getByRole('button', { name: 'Open audio visualiser' }).click();
   await expect(b.getByTestId('wl-booth-viz')).toBeVisible();
   await b.getByRole('button', { name: 'Close visualiser' }).click();

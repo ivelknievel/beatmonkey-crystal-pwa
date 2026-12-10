@@ -150,6 +150,27 @@ export async function addManualTracklist(
 }
 
 /**
+ * Mints a short-lived signed stream URL for Remote Playback (Chromecast / AirPlay).
+ * Never surfaces the signed URL or token in error messages.
+ */
+export async function requestCastStreamToken(songId: string): Promise<string> {
+  const res = await authenticatedFetch(`${API_BASE}/api/cast/stream-token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ song_id: songId }),
+  });
+  if (!res.ok) {
+    throw new Error('CAST_TOKEN_FAILED');
+  }
+  const raw = (await readJsonSafe(res)) as Record<string, unknown> | null;
+  const url = typeof raw?.url === 'string' ? raw.url.trim() : '';
+  if (!url || !isValidHttpUrl(url)) {
+    throw new Error('CAST_TOKEN_INVALID');
+  }
+  return url;
+}
+
+/**
  * Identifies the track playing in an album at a given offset in seconds.
  */
 export async function identifyAtOffset(

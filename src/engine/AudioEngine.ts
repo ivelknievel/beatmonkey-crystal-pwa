@@ -29,6 +29,68 @@ function clampTime(time: number, duration = audio && Number.isFinite(audio.durat
 let currentSetMetadata: Partial<SetInfo> | null = null;
 const listeners = new Set<StateChangeCallback>();
 
+interface RemotePlaybackLike extends EventTarget {
+  readonly state: 'connecting' | 'connected' | 'disconnected';
+  prompt(): Promise<void>;
+}
+
+interface CastRestoreSnapshot {
+  songId: string;
+  time: number;
+  playing: boolean;
+  albumId: string | null;
+  metadata: Partial<SetInfo> | null;
+}
+
+let castRestore: CastRestoreSnapshot | null = null;
+let castGeneration = 0;
+let castRemoteTarget: RemotePlaybackLike | null = null;
+let castStateChangeHandler: (() => void) | null = null;
+
+export function canCast(): boolean {
+  return typeof HTMLMediaElement !== 'undefined' && 'remote' in HTMLMediaElement.prototype;
+}
+
+function getRemotePlayback(el: HTMLAudioElement | null): RemotePlaybackLike | null {
+  if (!el || !('remote' in el)) return null;
+  const remote = (el as HTMLAudioElement & { remote?: RemotePlaybackLike }).remote;
+  return remote ?? null;
+}
+
+function detachCastListener(): void {
+  if (castRemoteTarget && castStateChangeHandler) {
+    castRemoteTarget.removeEventListener('statechange', castStateChangeHandler);
+  }
+  castRemoteTarget = null;
+  castStateChangeHandler = null;
+}
+
+function clearCastMode(): void {
+  castGeneration++;
+  detachCastListener();
+  castRestore = null;
+}
+
+function waitForLoadedMetadata(mediaEl: HTMLAudioElement, timeoutMs = 8000): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      mediaEl.removeEventListener('loadedmetadata', onLoaded);
+      mediaEl.removeEventListener('error', onErr);
+      if (timer !== null) clearTimeout(timer);
+      resolve(ok);
+    };
+    const onLoaded = () => finish(true);
+    const onErr = () => finish(false);
+    mediaEl.addEventListener('loadedmetadata', onLoaded, { once: true });
+    mediaEl.addEventListener('error', onErr, { once: true });
+    timer = setTimeout(() => finish(false), timeoutMs);
+  });
+}
+
 let audioContext: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let sourceNode: MediaElementAudioSourceNode | null = null;
@@ -345,6 +407,7 @@ function onError() {
 // Invalidate playback independently of account-scoped save cancellation.
 // An unresolved selection must not leave the previous source available to play.
 function clearSource() {
+  clearCastMode();
   generation++;
   playAttempt++;
   lastSavedKey = null;
@@ -456,6 +519,7 @@ export const AudioEngine = {
   loadSet(idOrUrl: string, startTime = 0, metadata?: Partial<SetInfo>, autoplay = true) {
     if (!audio) AudioEngine.init();
     if (!audio) return Promise.resolve();
+    if (castRestore) clearCastMode();
     if (currentSongId && currentSongId !== idOrUrl) void savePlaybackPosition();
     generation++;
     playAttempt++;
@@ -585,6 +649,85 @@ export const AudioEngine = {
 
   getCurrentAlbumId(): string | null {
     return currentAlbumId;
+  },
+
+  async castCurrent(signedUrl: string): Promise<void> {
+    if (!audio || !currentSongId || !signedUrl) return;
+    // Cancel any pending cast restore and detach any previous statechange listener first.
+    clearCastMode();
+
+    const snapshot: CastRestoreSnapshot = {
+      songId: currentSongId,
+      time: clampTime(audio.currentTime),
+      playing: !audio.paused,
+      albumId: currentAlbumId,
+      metadata: currentSetMetadata,
+    };
+    castRestore = snapshot;
+    const myCastGen = castGeneration;
+    const myGen = generation;
+
+    const remote = getRemotePlayback(audio);
+    if (remote) {
+      const onRemoteStateChange = () => {
+        if (remote.state === 'disconnected' && castRestore && castGeneration === myCastGen) {
+          void AudioEngine.endCastMode();
+        }
+      };
+      castRemoteTarget = remote;
+      castStateChangeHandler = onRemoteStateChange;
+      remote.addEventListener('statechange', onRemoteStateChange);
+    }
+
+    const mediaEl = audio;
+    const loaded = waitForLoadedMetadata(mediaEl);
+    suppressEvents = true;
+    mediaEl.pause();
+    pendingStartTime = snapshot.time;
+    mediaEl.src = signedUrl;
+    mediaEl.load();
+    suppressEvents = false;
+
+    await loaded;
+    if (myCastGen !== castGeneration || myGen !== generation || audio !== mediaEl) return;
+
+    mediaEl.currentTime = clampTime(snapshot.time);
+    pendingStartTime = null;
+    if (snapshot.playing) {
+      await AudioEngine.play();
+    }
+  },
+
+  async endCastMode(): Promise<void> {
+    if (!castRestore) return;
+    const snapshot = castRestore;
+    clearCastMode();
+    if (!audio || currentSongId !== snapshot.songId) return;
+
+    const myCastGen = castGeneration;
+    const myGen = generation;
+    const mediaEl = audio;
+    const resumeTime = clampTime(mediaEl.readyState >= 1 ? mediaEl.currentTime : snapshot.time);
+    const shouldPlay = !mediaEl.paused;
+
+    const loaded = waitForLoadedMetadata(mediaEl);
+    suppressEvents = true;
+    mediaEl.pause();
+    pendingStartTime = resumeTime;
+    mediaEl.src = /^(https?:|blob:)/.test(snapshot.songId)
+      ? snapshot.songId
+      : getStreamUrl(snapshot.songId);
+    mediaEl.load();
+    suppressEvents = false;
+
+    await loaded;
+    if (myCastGen !== castGeneration || myGen !== generation || audio !== mediaEl) return;
+
+    mediaEl.currentTime = clampTime(resumeTime);
+    pendingStartTime = null;
+    if (shouldPlay) {
+      await AudioEngine.play();
+    }
   },
 
   unloadSet() {

@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AudioEngine } from '../../../engine/AudioEngine';
+import { AudioEngine, canCast } from '../../../engine/AudioEngine';
 import { usePlayerStore } from '../../../stores/playerStore';
 import { shareRecording } from '../../lib/shareRecording';
 import type { TrackCue } from '../../../types';
@@ -20,10 +20,12 @@ import { OverviewWaveform } from './OverviewWaveform';
 import {
   fetchRecordingSource,
   reportTracklist,
+  requestCastStreamToken,
   youtubeMomentUrl,
   youtubeSearchUrl,
   type ArtistCheck,
 } from '../../lib/wlActions';
+import { canCastLabel, mapCastError, resolveCastAction } from '../../lib/wlCast';
 import { BoothTracklistSheet } from './BoothTracklistSheet';
 import { ArtistBioSheet } from './ArtistBioSheet';
 import { ArtistGateDialog } from './ArtistGateDialog';
@@ -140,6 +142,7 @@ const IconUndo = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor
  */
 export function BoothPlayer() {
   const set = usePlayerStore(s => s.currentSet);
+  const currentSongId = usePlayerStore(s => s.currentSongId);
   const isPlaying = usePlayerStore(s => s.isPlaying);
   const status = usePlayerStore(s => s.status);
   const error = usePlayerStore(s => s.error);
@@ -165,6 +168,7 @@ export function BoothPlayer() {
   const [artistGate, setArtistGate] = useState<ArtistCheck | null>(null);
   const [offlineSaved, setOfflineSaved] = useState(false);
   const [offlineBusy, setOfflineBusy] = useState(false);
+  const [castBusy, setCastBusy] = useState(false);
   const [undo, setUndo] = useState<{ t: number; key: number } | null>(null);
   useEffect(() => { if (set) setOfflineSaved(isOfflineSaved(set.id)); }, [set?.id]);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -255,7 +259,41 @@ export function BoothPlayer() {
     jump(t.timeSec);
     if (!usePlayerStore.getState().isPlaying) void player.play();
   };
-  const placeholder = (what: string) => toast(`PLACEHOLDER · ${what}`);
+  const castSongId = (currentSongId && !currentSongId.startsWith('blob:') ? currentSongId : null)
+    ?? (set.songId && !set.songId.startsWith('blob:') ? set.songId : null);
+  const castAction = resolveCastAction({
+    remoteSupported: canCast(),
+    songId: castSongId,
+    busy: castBusy,
+  });
+  const handleCast = async () => {
+    if (castBusy || !castSongId) return;
+    const mediaEl = AudioEngine.getAudioElement() as (HTMLAudioElement & {
+      remote?: { prompt?: () => Promise<void> };
+    }) | null;
+    if (!mediaEl?.remote || typeof mediaEl.remote.prompt !== 'function') {
+      toast(mapCastError(null, 'token'));
+      return;
+    }
+    setCastBusy(true);
+    let signedUrl: string;
+    try {
+      signedUrl = await requestCastStreamToken(castSongId);
+    } catch (err) {
+      toast(mapCastError(err, 'token'));
+      setCastBusy(false);
+      return;
+    }
+    try {
+      await AudioEngine.castCurrent(signedUrl);
+      await mediaEl.remote.prompt();
+    } catch (err) {
+      await AudioEngine.endCastMode();
+      toast(mapCastError(err, 'prompt'));
+    } finally {
+      setCastBusy(false);
+    }
+  };
   const openSetPage = () => {
     const tab = pathname.split('/')[1] || 'dig';
     close();
@@ -368,7 +406,17 @@ export function BoothPlayer() {
           <div className="k">{catNo} · NOW ON THE TURNTABLE</div>
           <div className="v">{ctx}</div>
         </button>
-        <button type="button" className="iconbtn" aria-label="Cast (not available in the web booth)" onClick={() => placeholder('Cast / Sonos output is not available in the web booth')}><IconCast /></button>
+        {castAction !== 'hide' && (
+          <button
+            type="button"
+            className="iconbtn"
+            aria-label={canCastLabel()}
+            disabled={castAction === 'disabled'}
+            onClick={() => void handleCast()}
+          >
+            <IconCast />
+          </button>
+        )}
         <button type="button" ref={moreBtnRef} className="iconbtn" aria-label="More options" aria-haspopup="dialog" onClick={() => setMenu(true)}><IconMore /></button>
       </div>
       {nowTrack}

@@ -229,6 +229,12 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
     const isSameOriginRest = options.sameOriginAudio && url.hostname === '127.0.0.1' && url.pathname.startsWith('/rest/');
     if (url.hostname === '127.0.0.1' && !isSameOriginRest) {
       if (url.pathname.startsWith('/app/')) { watch.appScope.push(url.pathname); await route.abort(); return; }
+      if (url.pathname === '/api/cast/stream') {
+        // Signed cast stream: same-origin audio so the booth can swap <audio>.src for real.
+        const castBuf = options.toneAudio ? tone : wav;
+        await route.fulfill({ status: 200, headers: { 'Cache-Control': 'no-store', 'x-fixture': '1', 'Accept-Ranges': 'bytes' }, contentType: 'audio/wav', body: castBuf });
+        return;
+      }
       if (url.pathname.startsWith('/api/')) { await route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"local fixture: not served"}' }); return; }
       await route.continue(); return;
     }
@@ -419,6 +425,18 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
       return;
     }
     if (url.pathname === '/api/tracklist/resolve') { await json({ found: false }); return; }
+    if (url.pathname === '/api/cast/stream-token' && req.method() === 'POST') {
+      // The signed url must live on the app origin (the preview server), not on the API host:
+      // the booth swaps <audio>.src to it and the local fixture has to serve those bytes.
+      const pageUrl = req.frame()?.page()?.url() || '';
+      const appOrigin = pageUrl ? new URL(pageUrl).origin : url.origin;
+      await json({
+        url: `${appOrigin}/api/cast/stream?t=fixture-token`,
+        expires_in: 21600,
+        expires_at: '2026-12-11T00:00:00Z',
+      });
+      return;
+    }
     if (url.pathname === '/api/recording/source') {
       // Set page menu: a verified video for the playing album, a search query otherwise.
       const albumId = url.searchParams.get('album_id') ?? '';
