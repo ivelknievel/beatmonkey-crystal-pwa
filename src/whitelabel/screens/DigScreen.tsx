@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { usePlayerStore } from '../../stores/playerStore';
 import { getRecentSets } from '../../services/discoveryApi';
 import { useWlLibraryStatus, useWlSets, useKnownFestivalNames, toWlSets, type WlSet } from '../data/library';
@@ -7,7 +7,9 @@ import { useWlUiStore } from '../state/wlUiStore';
 import { useWlNavigate } from '../state/nav';
 import { CrateDigger } from '../components/CrateDigger';
 import { ResumeCard } from '../components/ResumeCard';
-import { IconFwd, IconSearch } from '../components/icons';
+import { NotificationsSheet } from '../components/NotificationsSheet';
+import { IconBell, IconFwd, IconSearch } from '../components/icons';
+import { useWlNotifications } from '../lib/wlNotifications';
 import apeSeal from '../assets/ape-seal.png';
 
 export function Logo() {
@@ -57,6 +59,9 @@ export function DigScreen() {
   const setCrateIndex = useWlUiStore(s => s.setCrateIndex);
   const setCatalogueQuery = useWlUiStore(s => s.setCatalogueQuery);
   const crateRef = useRef<HTMLElement>(null);
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const { unread } = useWlNotifications();
 
   const list = useMemo(() => crateList(sets, crate.name, crate.pick), [sets, crate.name, crate.pick]);
   const bins = useMemo(() => {
@@ -102,6 +107,21 @@ export function DigScreen() {
       <header className="topbar">
         <Logo />
         <div className="grow" />
+        <button
+          ref={bellRef}
+          type="button"
+          className="iconbtn"
+          aria-label={unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'}
+          data-testid="wl-notifications-btn"
+          onClick={() => setNotifOpen(true)}
+        >
+          <IconBell />
+          {unread > 0 && (
+            <span className="notif-badge" aria-hidden="true" data-testid="wl-notifications-badge">
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </button>
         <button type="button" className="iconbtn" aria-label="Search the catalogue" onClick={() => go('/catalogue?focus=1')}><IconSearch /></button>
       </header>
 
@@ -191,6 +211,13 @@ export function DigScreen() {
         </section>
       )}
       <div style={{ height: 20 }} />
+      {notifOpen && (
+        <NotificationsSheet
+          onClose={() => setNotifOpen(false)}
+          onNavigate={href => go(href)}
+          returnFocusTo={bellRef}
+        />
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { usePlayerStore } from '../../stores/playerStore';
+import { pushNotification } from '../lib/wlNotifications';
 
 /**
  * Service-worker update lifecycle for the installable White Label build.
@@ -24,11 +25,21 @@ let reloading = false;
 let deferredWatch: (() => void) | null = null;
 
 /** Called by the registration code; a first install (no controller) is not an update. */
-export function offerWlUpdate(worker: ServiceWorker | null): void {
+export function offerWlUpdate(worker: ServiceWorker | null, version?: string): void {
   if (!worker) return;
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+  const isNewWorker = waiting !== worker;
   waiting = worker;
   useWlUpdateStore.setState({ ready: true });
+  if (isNewWorker) {
+    const tag = version?.trim() || worker.scriptURL || 'waiting';
+    pushNotification({
+      id: `update:${tag}`,
+      kind: 'update',
+      title: 'New version ready',
+      body: 'Reload the app to switch to the latest version.',
+    });
+  }
 }
 
 function activate(): void {

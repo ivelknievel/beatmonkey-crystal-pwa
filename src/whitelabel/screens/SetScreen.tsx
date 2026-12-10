@@ -22,6 +22,7 @@ import { useSetExtrasStore } from '../data/setExtras';
 import {
   formatBytes, isOfflineSaved, listOfflineSets, offlineSupported, removeOfflineSet, saveOfflineSet,
 } from '../lib/offline';
+import { pushNotification } from '../lib/wlNotifications';
 import { buildTrackSpans } from '../lib/boothLogic';
 import { OverviewWaveform } from '../components/booth/OverviewWaveform';
 import { ManualTracklistDialog } from '../components/booth/ManualTracklistDialog';
@@ -196,6 +197,13 @@ export function SetScreen() {
       setDownload({ received: 0, total: null });
       const saved = await saveOfflineSet(set, (received, total) => setDownload({ received, total }));
       setOffline(true); setOfflineBytes(saved.bytes);
+      pushNotification({
+        id: `download:${set.id}`,
+        kind: 'download',
+        title: 'Offline download ready',
+        body: set.title,
+        href: `/dig/set/${encodeURIComponent(set.id)}`,
+      });
       toast('Saved for offline');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not download this set');

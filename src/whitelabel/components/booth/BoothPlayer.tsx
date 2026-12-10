@@ -32,6 +32,7 @@ import { ArtistGateDialog } from './ArtistGateDialog';
 import { IdentifySheet } from './IdentifySheet';
 import { ManualTracklistDialog } from './ManualTracklistDialog';
 import { isOfflineSaved, saveOfflineSet } from '../../lib/offline';
+import { pushNotification } from '../../lib/wlNotifications';
 import { readPlayhead, usePlayhead } from './playhead';
 import './booth.css';
 
@@ -343,6 +344,13 @@ export function BoothPlayer() {
     try {
       await saveOfflineSet(set);
       setOfflineSaved(true);
+      pushNotification({
+        id: `download:${set.id}`,
+        kind: 'download',
+        title: 'Offline download ready',
+        body: set.title,
+        href: `/dig/set/${encodeURIComponent(set.id)}`,
+      });
       toast('Saved for offline listening');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not save this set offline');

@@ -18,6 +18,7 @@ import { startFavouriteSync } from './data/favourites';
 import { outboxSummary, retryFavouriteOutbox, useFavouriteOutbox } from './data/favouriteOutbox';
 import { applyWlUpdate, dismissWlUpdate, useWlUpdateStore } from './state/wlUpdate';
 import { markSetPlayed } from './lib/wlPlayed';
+import { pushNotification } from './lib/wlNotifications';
 
 /** Same session lifecycle as the production RootLayout (focus/visibility re-check, token expiry). */
 function useSessionLifecycle(isAuthCallback: boolean) {
@@ -167,6 +168,25 @@ export function WlShell() {
     if (!isAuthenticated || isAuthCallback) return;
     startFavouriteSync(accountScope);
   }, [isAuthenticated, accountScope, isAuthCallback]);
+
+  // Notify once when the favourite outbox banner condition turns true (never spam on re-renders).
+  const lastOutboxNotifiedCountRef = useRef(0);
+  useEffect(() => {
+    const failed = outboxCounts.failedCount;
+    if (failed <= 0) {
+      lastOutboxNotifiedCountRef.current = 0;
+      return;
+    }
+    if (failed === lastOutboxNotifiedCountRef.current) return;
+    lastOutboxNotifiedCountRef.current = failed;
+    pushNotification({
+      id: `outbox:${failed}`,
+      kind: 'outbox',
+      title: 'Favourites not synced',
+      body: `${failed} favourite ${failed === 1 ? 'change' : 'changes'} not synced yet.`,
+      href: '/bag',
+    });
+  }, [outboxCounts.failedCount]);
 
   useEffect(() => { rememberPath(pathname); mainRef.current?.scrollTo({ top: 0 }); }, [pathname, rememberPath]);
   useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', WL_THEMES[theme].paper); }, [theme]);
