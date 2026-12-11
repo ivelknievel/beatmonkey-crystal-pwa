@@ -385,7 +385,10 @@ export async function unstarAlbum(albumId: string): Promise<boolean> {
 }
 
 // Haal de laatste playback positie op van de server
-export async function getPlayQueue(): Promise<{ songId: string; position: number; albumId?: string; changedAt?: number } | null> {
+export async function getPlayQueue(): Promise<{
+  songId: string; position: number; albumId?: string; changedAt?: number;
+  title?: string; changedBy?: string;
+} | null> {
   try {
     const auth = getAuthParams();
     const url = `${BASE}/getPlayQueue?${auth}`;
@@ -403,6 +406,9 @@ export async function getPlayQueue(): Promise<{ songId: string; position: number
       position: pq.position || 0,
       albumId: entry?.albumId || undefined,
       changedAt: Number.isFinite(changedAt) ? changedAt : undefined,
+      // Evidence for Studio → App: who wrote last, and what.
+      title: entry?.title || entry?.album || undefined,
+      changedBy: typeof pq.changedBy === 'string' ? pq.changedBy : undefined,
     };
   } catch {
     return null;

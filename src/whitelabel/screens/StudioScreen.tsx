@@ -1,10 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { authenticatedFetch } from '../../services/authService';
 import { API_BASE } from '../../services/discoveryApi';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { WL_THEMES, WL_THEME_IDS } from '../theme/themes';
 import { useWlUiStore } from '../state/wlUiStore';
+import { buildInfoLabel } from '../data/buildInfo';
+import {
+  deckSyncReadLabel,
+  deckSyncWriteLabel,
+  getDeckSyncState,
+  subscribeDeckSync,
+} from '../state/wlDeckSync';
+import { lastPublishedSave } from '../../engine/AudioEngine';
 import { IconUser } from '../components/icons';
 import {
   buildImportPollUrl,
@@ -31,9 +39,16 @@ function useServiceWorkerStatus(): string {
   const [status, setStatus] = useState('checking…');
   useEffect(() => {
     if (!('serviceWorker' in navigator)) { setStatus('not supported'); return; }
+    // The dev slice must never run a worker; the deployed /app/ build must.
+    const devSlice = import.meta.env.BASE_URL === '/wl-dev/';
     void navigator.serviceWorker.getRegistrations().then(regs => {
       const mine = regs.filter(r => r.scope.startsWith(`${location.origin}${import.meta.env.BASE_URL}`));
-      setStatus(navigator.serviceWorker.controller ? 'CONTROLLED (unexpected)' : mine.length ? `${mine.length} registration(s) (unexpected)` : 'off · none registered');
+      if (navigator.serviceWorker.controller) {
+        setStatus(devSlice ? 'CONTROLLED (unexpected)' : 'active · controlled');
+        return;
+      }
+      if (mine.length) { setStatus(devSlice ? `${mine.length} registration(s) (unexpected)` : `${mine.length} registration(s) · idle`); return; }
+      setStatus(devSlice ? 'off · none registered' : 'off · none registered (not installed)');
     }).catch(() => setStatus('unknown'));
   }, []);
   return status;
@@ -68,6 +83,16 @@ export function StudioScreen() {
   const sw = useServiceWorkerStatus();
   const routePath = useRouterState({ select: s => s.location.pathname });
   const name = user?.name || subsonicUser || 'Signed in';
+  const accountUser = subsonicUser || user?.name || '';
+  const accountEmail = user?.email || '';
+  // Cross-device evidence: one reactive record from the store, the newest publish polled
+  // from the audio engine (it has no subscription of its own).
+  const deckSync = useSyncExternalStore(subscribeDeckSync, getDeckSyncState, getDeckSyncState);
+  const [published, setPublished] = useState(() => lastPublishedSave());
+  useEffect(() => {
+    const timer = window.setInterval(() => setPublished(lastPublishedSave()), 2000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Import state
   const [importUrl, setImportUrl] = useState('');
@@ -363,9 +388,26 @@ export function StudioScreen() {
 
       <div className="group">
         <div className="gh">Account</div>
+        <dl className="devinfo" data-testid="wl-account-info">
+          <dt>Signed in as</dt>
+          <dd>{accountUser || 'unknown'}{accountEmail ? ` · ${accountEmail}` : ''}</dd>
+        </dl>
         <button type="button" className="listbtn" onClick={() => void logout()}>
           <span className="tx">Sign out<small>Ends the session and stops playback</small></span>
         </button>
+      </div>
+
+      {/* Always visible (production too): which build runs here, on which account, and what
+          the deck sync actually did — the questions a "it doesn't continue" report needs. */}
+      <div className="group" aria-label="App version and deck sync">
+        <div className="gh">App</div>
+        <dl className="devinfo" data-testid="wl-app-info">
+          <dt>Version</dt><dd data-testid="wl-build-info">{buildInfoLabel()}</dd>
+          <dt>Scope</dt><dd><code>{import.meta.env.BASE_URL}</code></dd>
+          <dt>Service worker</dt><dd data-testid="wl-app-sw">{sw}</dd>
+          <dt>Last server read</dt><dd data-testid="wl-deck-sync-read">{deckSyncReadLabel(deckSync.read)}</dd>
+          <dt>Last position sent</dt><dd data-testid="wl-deck-sync-write">{deckSyncWriteLabel(published ? { at: published.at, ok: published.ok, songId: published.songId, position: published.position } : deckSync.write)}</dd>
+        </dl>
       </div>
 
       {import.meta.env.BASE_URL === '/wl-dev/' && (

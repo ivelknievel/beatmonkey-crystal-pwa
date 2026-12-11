@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import type { Plugin } from 'vite';
 
@@ -16,6 +17,16 @@ import type { Plugin } from 'vite';
 // preview; only the deployed build registers its own scoped worker (see main.tsx).
 // WL_BASE / VITE_PUBLIC_ORIGIN may be set for a deployed BeatMonkey build (e.g. /app/ on go.beatmonkey.online).
 export const WL_BASE = process.env.WL_BASE || '/wl-dev/';
+// Which build is this device running? Studio → App shows it, so "did my phone get the
+// new bundle?" is answerable from the device itself instead of from a hunch.
+const buildInfo = (() => {
+  const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version?: string };
+  let commit = 'unknown';
+  try {
+    commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+  } catch { /* not a git checkout: keep unknown */ }
+  return { version: pkg.version || '0.0.0', commit, builtAt: new Date().toISOString(), base: WL_BASE };
+})();
 // Manifest/worker paths must be directory-scoped: a scope without the trailing slash
 // would claim `/app-something` siblings as well.
 const WL_SCOPE = WL_BASE.endsWith('/') ? WL_BASE : `${WL_BASE}/`;
@@ -255,6 +266,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), shareMeta(), wlWebApp(WL_SCOPE), wlButterchurnPresets()],
   define: {
     __BM_PUBLIC_ORIGIN__: JSON.stringify(process.env.VITE_PUBLIC_ORIGIN || ''),
+    // Which build is this device actually running? Printed in Studio → App.
+    __WL_BUILD_INFO__: JSON.stringify(buildInfo),
   },
   server: { host: '127.0.0.1', port: 5180, strictPort: true },
   preview: { host: '127.0.0.1', port: 4185, strictPort: true },

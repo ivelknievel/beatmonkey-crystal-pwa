@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { findActiveCueIndex } from '../utils/cues';
-import { AudioEngine, lastLocalProgressAt } from '../engine/AudioEngine';
+import { AudioEngine, lastLocalProgressAt, localProgressPublished } from '../engine/AudioEngine';
 import { shouldFollowServerDeck } from '../whitelabel/lib/wlLogic';
+import { noteDeckSyncRead, resetDeckSync } from '../whitelabel/state/wlDeckSync';
 import type { ArtistInfo, AudioState, FestivalInfo, PlayerStatus, SetInfo, TrackCue } from '../types';
 import { getAlbum, getStarred, starAlbum, unstarAlbum, getPlayQueue, getCoverUrl } from '../services/subsonic';
 import { offlineBlobForAlbum } from '../whitelabel/lib/offline';
@@ -132,6 +133,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     accountGeneration++;
     likesGeneration++;
     likeRequests.clear();
+    // Diagnostics belong to the account that produced them.
+    resetDeckSync();
     get().resetPlayer();
     accountScope = scope;
     set({ likedSetIds: getInitialLikedSets(), festivals: [], recentSets: [], artists: [], user: null, authToken: null });
@@ -214,40 +217,63 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   syncDeckFromServer: async (options) => {
     const now = Date.now();
     if (!options?.force && now - lastDeckSyncAt < DECK_SYNC_MIN_INTERVAL_MS) return;
-    lastDeckSyncAt = now;
     // A shared set route owns selection and position; never replace it from the queue.
     if (typeof window !== 'undefined' && /\/set\//.test(window.location.pathname)) return;
     const current = get();
     // Audio on this device always wins. A loading selection is owned by its caller.
     if (current.isPlaying || current.status === 'loading') return;
+    lastDeckSyncAt = now;
     const selected = ++selectionGeneration;
     const account = accountGeneration;
     const active = () => selected === selectionGeneration && account === accountGeneration;
+    // The deck must not have been re-sourced behind our back (user pressed play / chose a set).
+    const deckUnchanged = () => AudioEngine.getCurrentSongId() === current.currentSongId;
     let pq: Awaited<ReturnType<typeof getPlayQueue>> = null;
-    try { pq = await getPlayQueue(); } catch { return; }
-    if (!active() || !pq?.songId || get().isPlaying) return;
+    try { pq = await getPlayQueue(); } catch (err) {
+      noteDeckSyncRead({ action: 'error', title: err instanceof Error ? err.message : 'getPlayQueue failed' });
+      return;
+    }
+    if (!active() || !deckUnchanged()) return;
+    if (!pq?.songId) {
+      noteDeckSyncRead({ action: 'no-entry' });
+      return;
+    }
+    if (get().isPlaying || get().status === 'loading' || !deckUnchanged()) return;
     const state = get();
     const sameSong = Boolean(state.currentSetId) && state.currentSongId === pq.songId;
     const serverPosition = safePosition(pq.position / 1000, sameSong ? state.duration : 0);
+    const evidence = { songId: pq.songId, title: pq.title, position: Math.round(pq.position / 1000),
+      changedAt: pq.changedAt, changedBy: pq.changedBy };
     const decision = shouldFollowServerDeck({
       sameSong,
       localPosition: state.currentTime,
       serverPosition,
-      localProgressAt: lastLocalProgressAt(),
+      // Published progress cannot beat the server entry: only unpublished work may win, so a
+      // device clock that runs ahead of the server can never block a real handover.
+      localProgressAt: localProgressPublished() ? 0 : lastLocalProgressAt(),
       serverChangedAt: pq.changedAt,
     });
     if (sameSong) {
-      if (!decision.adoptPosition) return;
+      if (!decision.adoptPosition) {
+        noteDeckSyncRead({ action: 'keep-local', ...evidence });
+        return;
+      }
       set({ currentTime: serverPosition });
-      AudioEngine.seek(serverPosition);
+      // Server position: must not count as local progress, or this deck would later
+      // publish the other device's point back as its own.
+      AudioEngine.seekFromServer(serverPosition);
+      noteDeckSyncRead({ action: 'adopt-position', ...evidence });
       return;
     }
-    if (!decision.adoptDeck) return;
+    if (!decision.adoptDeck) {
+      noteDeckSyncRead({ action: 'keep-local', ...evidence });
+      return;
+    }
     try {
       const data = await getAlbum(pq.albumId || pq.songId);
-      if (!active() || get().isPlaying) return;
+      if (!active() || get().isPlaying || get().status === 'loading' || !deckUnchanged()) return;
       const album = data?.album;
-      if (!album) return;
+      if (!album) { noteDeckSyncRead({ action: 'error', ...evidence, title: 'album not found' }); return; }
       // Never guess: the queued song must belong to the album we just resolved.
       if (!album.song?.some((song: { id: string }) => song.id === pq!.songId)) return;
       const setInfo: SetInfo = { id: album.id, songId: pq.songId,
@@ -259,8 +285,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       set({ currentSetId: setInfo.id, currentSongId: pq.songId, currentSet: setInfo,
         currentTime: position, duration: setInfo.duration, queue: [setInfo], queueIndex: 0,
         isPlaying: false, activeCueIndex: -1, error: null });
-      await AudioEngine.loadSet(pq.songId, position, setInfo, false);
+      // `saveOutgoing=false`: adopting another device's deck must never publish ours over it.
+      await AudioEngine.loadSet(pq.songId, position, setInfo, false, false);
       if (!active()) return;
+      noteDeckSyncRead({ action: 'adopt-deck', ...evidence, position: Math.round(position) });
     } catch { /* optional restore must not replace explicit selection */ }
   },
 

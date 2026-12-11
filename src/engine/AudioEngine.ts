@@ -200,6 +200,25 @@ export function lastLocalProgressAt(): number {
   return localProgressAt;
 }
 
+/**
+ * True when everything this device played is already on the server. The cross-device
+ * ordering check must then ignore local progress entirely: comparing a device clock with
+ * the server clock would let skew block a real handover.
+ */
+export function localProgressPublished(): boolean {
+  return localProgressAt > 0 && lastSaveTimestamp >= localProgressAt;
+}
+
+/** Below this a position is only published when the set itself is new on the queue. */
+const MIN_PUBLISH_SEC = 10;
+let lastSavedSongId: string | null = null;
+let lastPublished: { at: number; ok: boolean; songId: string; position: number } | null = null;
+
+/** Last position this device actually sent to the server (Studio → App diagnostics). */
+export function lastPublishedSave(): { at: number; ok: boolean; songId: string; position: number } | null {
+  return lastPublished;
+}
+
 export function savePlaybackPosition(): Promise<void> {
   if (!audio || !currentSongId || /^(https?:|blob:)/.test(currentSongId)) return Promise.resolve();
   // Nothing was played, seeked or advanced on this device since the source was loaded, so
@@ -207,7 +226,10 @@ export function savePlaybackPosition(): Promise<void> {
   // device saved in the meantime (Subsonic play queues are last-write-wins).
   if (!localProgressAt) return Promise.resolve();
   const pos = clampTime(audio.currentTime);
-  if (pos < 10) return Promise.resolve();
+  // Never rewind a set this device already published, but a *different* set started and
+  // stopped in the first seconds must still reach the other device (cross-device handover).
+  if (pos < MIN_PUBLISH_SEC && currentSongId === lastSavedSongId) return Promise.resolve();
+  if (pos <= 0) return Promise.resolve();
   const key = `${generation}:${currentSongId}:${pos}`;
   if (key === lastSavedKey || key === inFlightSave?.key || key === pendingSave?.key) return saveWorker || Promise.resolve();
   pendingSave = { generation, accountGeneration, songId: currentSongId, albumId: currentAlbumId, position: pos * 1000, key };
@@ -222,9 +244,13 @@ export function savePlaybackPosition(): Promise<void> {
           inFlightSave = snapshot;
           try {
             const result = await savePlayQueue(snapshot.songId, snapshot.position, snapshot.albumId || undefined);
+            if (snapshot.accountGeneration === accountGeneration) {
+              lastPublished = { at: Date.now(), ok: result !== false, songId: snapshot.songId, position: Math.round(snapshot.position / 1000) };
+            }
             if (result !== false && snapshot.generation === generation) {
               lastSaveTimestamp = Date.now();
               lastSavedKey = snapshot.key;
+              lastSavedSongId = snapshot.songId;
             }
           } catch { /* Failed saves remain retryable; no unhandled event rejection. */ }
           finally { inFlightSave = null; }
@@ -534,11 +560,12 @@ export const AudioEngine = {
     initialized = true;
   },
 
-  loadSet(idOrUrl: string, startTime = 0, metadata?: Partial<SetInfo>, autoplay = true) {
+  loadSet(idOrUrl: string, startTime = 0, metadata?: Partial<SetInfo>, autoplay = true, saveOutgoing = true) {
     if (!audio) AudioEngine.init();
     if (!audio) return Promise.resolve();
     if (castRestore) clearCastMode();
-    if (currentSongId && currentSongId !== idOrUrl) void savePlaybackPosition();
+    // Adopting another device's deck must not flush this device's outgoing set over it.
+    if (saveOutgoing && currentSongId && currentSongId !== idOrUrl) void savePlaybackPosition();
     generation++;
     playAttempt++;
     suppressEvents = true;
@@ -598,8 +625,17 @@ export const AudioEngine = {
   },
 
   seek(time: number) {
+    AudioEngine.seekTo(time);
+  },
+
+  /** `markLocal: false` applies a position that came from the server, not from this device. */
+  seekFromServer(time: number) {
+    AudioEngine.seekTo(time, false);
+  },
+
+  seekTo(time: number, markLocal = true) {
     if (!audio || !currentSongId) return;
-    localProgressAt = Date.now();
+    if (markLocal) localProgressAt = Date.now();
     const targetTime = clampTime(time);
     pendingStartTime = targetTime;
     if (audio.readyState >= 1) {
@@ -610,9 +646,6 @@ export const AudioEngine = {
     updatePositionState();
   },
 
-  seekTo(time: number) {
-    AudioEngine.seek(time);
-  },
 
   skipForward(seconds = 15) {
     if (!audio) return;
@@ -796,6 +829,9 @@ export const AudioEngine = {
   reset() {
     accountGeneration++;
     pendingSave = null;
+    // A different account has its own play queue: never carry a published song across.
+    lastSavedSongId = null;
+    lastPublished = null;
     clearSource();
   },
 

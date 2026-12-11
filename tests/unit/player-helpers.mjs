@@ -29,11 +29,13 @@ export async function environment(overrides={}) {
   const saves=[]; const deps={getStreamUrl:id=>'https://fixture.invalid/'+id,getCoverUrl:id=>id,savePlayQueue:async(...a)=>{saves.push(a);return true;},getAlbum:async id=>album(id),getPlayQueue:async()=>null,getStarred:async()=>[],starAlbum:async()=>true,unstarAlbum:async()=>true,...overrides};
   const cuesPath=new URL('../../src/utils/cues.ts',import.meta.url);
   const cues=existsSync(cuesPath)?await load('src/utils/cues.ts',{}):{};
-  const {AudioEngine:engine,lastLocalProgressAt}=await load('src/engine/AudioEngine.ts',deps);
+  const {AudioEngine:engine,lastLocalProgressAt,localProgressPublished}=await load('src/engine/AudioEngine.ts',deps);
   // Cross-device deck sync policy lives in the WL pure-logic module (no imports of its own).
   const wlLogic=await load('src/whitelabel/lib/wlLogic.ts',{});
+  // Diagnostics sink for the sync/read evidence (also dependency-free).
+  const deckSync=await load('src/whitelabel/state/wlDeckSync.ts',{});
   const create=initializer=>{const api=createStore(initializer);return Object.assign((selector=x=>x)=>selector(api.getState()),api);};
-  const {usePlayerStore:store}=await load('src/stores/playerStore.ts',{...deps,...cues,...wlLogic,create,AudioEngine:engine,lastLocalProgressAt});
+  const {usePlayerStore:store}=await load('src/stores/playerStore.ts',{...deps,...cues,...wlLogic,...deckSync,create,AudioEngine:engine,lastLocalProgressAt,localProgressPublished});
   engine.init();
   return {engine,store,saves,storage,cues};
 }

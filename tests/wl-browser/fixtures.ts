@@ -345,7 +345,7 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
       if (method === 'getPlayQueue') {
         const target = (playQueue.setId ? ALBUMS.find(a => a.id === playQueue.setId) : null) ?? PLAY;
         await sub(playQueue.at
-          ? { playQueue: { current: target.song[0].id, position: playQueue.at * 1000, entry: [{ id: target.song[0].id, albumId: target.id }], changed: new Date().toISOString() } }
+          ? { playQueue: { current: target.song[0].id, position: playQueue.at * 1000, entry: [{ id: target.song[0].id, albumId: target.id, title: target.song[0].title }], changed: new Date().toISOString(), changedBy: 'fixture-device' } }
           : {});
         return;
       }
