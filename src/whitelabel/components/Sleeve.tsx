@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { formatDuration, seededUnit, sleeveStyle, type SleeveStyle } from '../lib/wlLogic';
-import { vinylColor } from '../lib/vinylColor';
+import { vinylSurfaceProps } from '../lib/vinylPlateAssets';
 import type { WlSet } from '../data/library';
 
 const INKS = ['#FF3D7F', '#2B4BFF', '#FFD23F', '#19B36B', '#FF7A1A', '#8B4DFF'];
@@ -34,11 +34,11 @@ function eventLine(set: WlSet): string {
 export function SleeveFace({ set, style }: { set: WlSet; style: SleeveStyle }) {
   const year = set.year ? ` · ${set.year}` : '';
   if (style === 'white') {
-    const discColor = vinylColor(set.id);
+    const discSurface = vinylSurfaceProps(set.id);
     return (
       <>
         <div className="face" />
-        <div className="hole" data-vinyl-id={set.id} data-vinyl-color={discColor} style={{ backgroundColor: discColor }} />
+        <div className="hole" {...discSurface} />
         <span className="catno">{set.catNo}</span>
         <div className="marker">{set.artist}</div>
         <div className="marker2">{eventLine(set)}{year}</div>
@@ -72,10 +72,10 @@ export function useSleeveStyle(set: WlSet): SleeveStyle {
 export function SleeveThumb({ set }: { set: WlSet }) {
   const style = useSleeveStyle(set);
   if (style === 'white') {
-    const discColor = vinylColor(set.id);
+    const discSurface = vinylSurfaceProps(set.id);
     return (
       <div className="th th-white" aria-hidden="true">
-        <span className="th-disc" data-vinyl-id={set.id} data-vinyl-color={discColor} style={{ backgroundColor: discColor }} /><span className="th-label" />
+        <span className="th-disc" {...discSurface} /><span className="th-label" />
       </div>
     );
   }

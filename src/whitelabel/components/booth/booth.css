@@ -39,7 +39,7 @@
   -webkit-mask: radial-gradient(circle, transparent 0 70%, #000 70.5% 72%, transparent 72.5%); mask: radial-gradient(circle, transparent 0 70%, #000 70.5% 72%, transparent 72.5%); }
 .wl-app .booth .platter .rec { position: absolute; inset: 0; border-radius: 50%; will-change: transform; }
 .wl-app .booth .platter .rec canvas { width: 100%; height: 100%; display: block; border-radius: 50%; }
-.wl-app .booth .platter .label { position: absolute; inset: 33%; border-radius: 50%; background-size: cover !important; background-position: center !important; box-shadow: 0 0 0 2px rgba(0,0,0,.4); overflow: hidden; }
+.wl-app .booth .platter .label { position: absolute; inset: 31%; border-radius: 50%; background-size: cover !important; background-position: center !important; box-shadow: 0 0 0 2px rgba(0,0,0,.4); overflow: hidden; }
 .wl-app .booth .platter .label .ltxt { position: absolute; left: 0; right: 0; bottom: 12%; text-align: center; font: 700 7px var(--f-mono); letter-spacing: 1px; color: #fff; text-shadow: 0 1px 2px #000; }
 .wl-app .booth .platter .spindle { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: radial-gradient(#ddd, #777); z-index: 3; pointer-events: none; }
 .wl-app .booth .platter .strobe { position: absolute; inset: -12px; border-radius: 50%; pointer-events: none;

@@ -4,6 +4,8 @@ import {
   grooveRadius, jogTarget, normalizeAngleDelta, spanIndexAt, tonearmAngle, type TrackSpan,
 } from '../../lib/boothLogic';
 import { formatDeckTime } from '../../lib/wlLogic';
+import { resolveVinylPlate } from '../../lib/vinylPlateAssets';
+import { getBrowserVinylPlateCache } from '../../lib/vinylPlateCache';
 
 const DESIGN = 300; // the rig is drawn at 300 px and scaled to the available square
 
@@ -34,8 +36,12 @@ export function TurntablePlatter({ duration, pos, isPlaying, spans, labelBackgro
   const [size, setSize] = useState(240);
   const [jogView, setJogView] = useState<{ delta: number; t: number; n: number | null } | null>(null);
   const [flash, setFlash] = useState<{ side: 'l' | 'r'; text: string; key: number } | null>(null);
+  const [plateReadyUrl, setPlateReadyUrl] = useState<string | null>(null);
   const playingRef = useRef(isPlaying);
   playingRef.current = isPlaying;
+  const plate = resolveVinylPlate(setId);
+  const activePlateRef = useRef<{ setId: string; url: string | null }>({ setId, url: plate.url });
+  activePlateRef.current = { setId, url: plate.url };
 
   // Android bounds the platter by the available square and 360dp; leave room for the outer rim.
   useLayoutEffect(() => {
@@ -66,33 +72,75 @@ export function TurntablePlatter({ duration, pos, isPlaying, spans, labelBackgro
   const shownPos = jogView ? jogView.t : pos;
   const currentIdx = spanIndexAt(spans, shownPos);
 
-  // Record canvas (HANDOFF §5.2 / mockup drawRecord): grooves, current-track band, track rings.
+  // Record canvas (HANDOFF §5.2 / mockup drawRecord): plate texture (or solid fallback), grooves, current-track band, track rings, rim.
   useEffect(() => {
-    const g = canvasRef.current?.getContext('2d');
-    if (!g) return;
+    const canvas = canvasRef.current;
+    const g = canvas?.getContext('2d');
+    if (!canvas || !g) return;
     const W = 600, R = 300, rOut = R * 0.975, rIn = R * 0.36;
     const rad = (t: number) => grooveRadius(t, duration, rOut, rIn);
-    g.clearRect(0, 0, W, W);
-    g.fillStyle = vinylColor; g.beginPath(); g.arc(R, R, R, 0, Math.PI * 2); g.fill();
-    for (let r = rIn, k = 0; r < rOut; r += 4.5, k++) {
-      g.strokeStyle = `rgba(255,255,255,${0.12 + (k % 3) * 0.025})`; g.lineWidth = 1.2;
-      g.beginPath(); g.arc(R, R, r, 0, Math.PI * 2); g.stroke();
-    }
-    const cur = spans[currentIdx];
-    if (cur) {
-      const pink = getComputedStyle(canvasRef.current!).getPropertyValue('--wl-pink').trim() || '#FF3D7F';
-      g.save(); g.globalAlpha = 0.16; g.fillStyle = pink;
-      g.beginPath(); g.arc(R, R, rad(cur.start), 0, Math.PI * 2); g.arc(R, R, rad(cur.end), 0, Math.PI * 2, true); g.fill();
+    const pink = getComputedStyle(canvas).getPropertyValue('--wl-pink').trim() || '#FF3D7F';
+
+    const paint = (img: HTMLImageElement | null) => {
+      g.clearRect(0, 0, W, W);
+      g.save();
+      g.beginPath();
+      g.arc(R, R, R, 0, Math.PI * 2);
+      g.clip();
+      g.fillStyle = vinylColor;
+      g.fillRect(0, 0, W, W);
+      if (img && img.complete && img.naturalWidth > 0) {
+        g.drawImage(img, 0, 0, W, W);
+      }
       g.restore();
+
+      for (let r = rIn, k = 0; r < rOut; r += 4.5, k++) {
+        g.strokeStyle = `rgba(255,255,255,${0.12 + (k % 3) * 0.025})`; g.lineWidth = 1.2;
+        g.beginPath(); g.arc(R, R, r, 0, Math.PI * 2); g.stroke();
+      }
+      const cur = spans[currentIdx];
+      if (cur) {
+        g.save(); g.globalAlpha = 0.16; g.fillStyle = pink;
+        g.beginPath(); g.arc(R, R, rad(cur.start), 0, Math.PI * 2); g.arc(R, R, rad(cur.end), 0, Math.PI * 2, true); g.fill();
+        g.restore();
+      }
+      spans.forEach((s, i) => {
+        if (i === 0) return;
+        g.strokeStyle = s.isId ? 'rgba(255,233,168,.55)' : 'rgba(255,255,255,.28)';
+        g.lineWidth = s.isId ? 3 : 2.2;
+        g.beginPath(); g.arc(R, R, rad(s.start), 0, Math.PI * 2); g.stroke();
+      });
+      g.strokeStyle = '#000'; g.lineWidth = 6; g.beginPath(); g.arc(R, R, rOut, 0, Math.PI * 2); g.stroke();
+    };
+
+    const url = plate.url;
+    if (!url) {
+      setPlateReadyUrl(null);
+      paint(null);
+      return;
     }
-    spans.forEach((s, i) => {
-      if (i === 0) return;
-      g.strokeStyle = s.isId ? 'rgba(255,233,168,.55)' : 'rgba(255,255,255,.28)';
-      g.lineWidth = s.isId ? 3 : 2.2;
-      g.beginPath(); g.arc(R, R, rad(s.start), 0, Math.PI * 2); g.stroke();
+
+    const cache = getBrowserVinylPlateCache();
+    const ready = cache.getReady(url);
+    if (ready) {
+      setPlateReadyUrl(url);
+      paint(ready);
+      return;
+    }
+
+    setPlateReadyUrl(null);
+    paint(null);
+    let alive = true;
+    const cancel = cache.request(url, (img) => {
+      if (!alive || activePlateRef.current.setId !== setId || activePlateRef.current.url !== url) return;
+      setPlateReadyUrl(url);
+      paint(img);
     });
-    g.strokeStyle = '#000'; g.lineWidth = 6; g.beginPath(); g.arc(R, R, rOut, 0, Math.PI * 2); g.stroke();
-  }, [spans, currentIdx, duration, vinylColor]);
+    return () => {
+      alive = false;
+      cancel();
+    };
+  }, [spans, currentIdx, duration, vinylColor, setId, plate.url]);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -157,7 +205,7 @@ export function TurntablePlatter({ duration, pos, isPlaying, spans, labelBackgro
           onPointerDown={onPointerDown} onPointerMove={onPointerMove}
           onPointerUp={e => finish(e, false)} onPointerCancel={e => finish(e, true)}>
           <div className="base" aria-hidden="true" />
-          <div className="rec" ref={recRef} data-vinyl-id={setId} data-vinyl-color={vinylColor} aria-hidden="true">
+          <div className="rec" ref={recRef} data-vinyl-id={setId} data-vinyl-color={vinylColor} data-vinyl-plate={plate.plateId ?? 'neutral'} data-vinyl-plate-index={plate.index === null ? '' : String(plate.index)} data-vinyl-plate-loaded={plate.url && plateReadyUrl === plate.url ? '1' : '0'} aria-hidden="true">
             <canvas ref={canvasRef} width={600} height={600} />
             <div className="label" style={{ background: labelBackground }}><div className="ltxt">{catNo} · 33⅓</div></div>
           </div>
