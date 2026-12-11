@@ -56,6 +56,8 @@ def init_db():
         os.makedirs(db_dir, exist_ok=True)
     conn = sqlite3.connect(CORE_DB_PATH, check_same_thread=False)
     cursor = conn.cursor()
+    from app.share_identity import install_schema as install_share_identity_schema
+    install_share_identity_schema(conn)
 
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS listen_history (

@@ -140,3 +140,11 @@ test('bounded timeout cancels fetch and returns null gracefully', async () => {
   assert.equal(res, null);
   assert.ok(duration < 1500, `timeout took too long: ${duration}ms`);
 });
+
+
+test('source loader is bound to the exact authorized song, not an album or old selection', async () => {
+  const entry = source('src/main.tsx');
+  assert.match(entry, /const targetId = currentSet\.songId/);
+  assert.doesNotMatch(entry, /const targetId = currentSet\.id \|\|/);
+  assert.match(entry, /latest\.songId === targetId/);
+});

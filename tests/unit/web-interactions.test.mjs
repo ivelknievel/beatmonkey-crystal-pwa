@@ -27,7 +27,7 @@ async function load(file, deps) {
   const source = (await fs.readFile(file, 'utf8')).replaceAll('import.meta.env.PROD', 'true');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const exports = {};
-  new Function('require', 'exports', code)(name => { if (name === 'react/jsx-runtime') return jsx; if (name in deps) return deps[name]; throw Error(`Unexpected ${name}`); }, exports);
+  new Function('require', 'exports', code)(name => { if (name === 'react/jsx-runtime') return jsx; if (name === '../../services/shareIdentity') return {}; if (name in deps) return deps[name]; throw Error(`Unexpected ${name}`); }, exports);
   return exports;
 }
 const flush = () => new Promise(r => setImmediate(r));

@@ -24,6 +24,7 @@ async function routeEnvironment(overrides = {}) {
       calls.push(id);
       return services.getAlbum(id, calls.filter(value => value === id).length);
     } },
+    '../services/shareIdentity': { isRecordingId: () => false },
     '../stores/playerStore': { usePlayerStore: env.store },
     '../utils/shareLinks': { parseShareTime: value => Number(value) || 0 },
   };

@@ -4,6 +4,8 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 // Every fulfilled response carries x-fixture; a leaked production response fails the test.
 const ALBUM = '2tOSEwE7kRK1Mg0jJsBXDn';
 const SONG = '2tOSEwE7kRK1Mg0jJsBXDn';
+const RECORDING = 'bm_1234567890abcdef1234567890abcdef';
+const token = ['e30', Buffer.from(JSON.stringify({sub:'audit-a', user_name:'audit-a', exp:4102444800})).toString('base64url'), 'fixture'].join('.');
 const album = {
   id: ALBUM, name: 'Cosmic Gate live at EDC Colombia 2026', title: 'Cosmic Gate live at EDC Colombia 2026',
   artist: 'Audit Fixture Artist', duration: 7200, coverArt: '/app/icon-192.png',
@@ -93,6 +95,17 @@ async function fixtures(context: BrowserContext, page: Page, options: { restore?
       if (method === 'getCoverArt') { await route.abort(); return; }
       await sub({}); return;
     }
+    if (url.pathname === '/api/auth/password') { await json({token}); return; }
+    if (url.pathname === '/api/auth/session') { await json({status:'ok'}); return; }
+    if (url.pathname === '/api/share/recordings' && request.method() === 'POST') {
+      const body = request.postDataJSON();
+      if (request.headers().authorization !== `Bearer ${token}` || body.kind !== 'song' || body.id !== SONG) { await json({},403); return; }
+      await json({recording_id:RECORDING}); return;
+    }
+    if (url.pathname === `/api/share/recordings/${RECORDING}`) {
+      if (request.headers().authorization !== `Bearer ${token}`) { await json({},401); return; }
+      await json({song_id:SONG}); return;
+    }
     if (url.pathname.startsWith('/api/navidrome/source/')) { await json({ youtube_url: 'https://www.youtube.com/watch?v=yClxCRg6b-8' }); return; }
     if (url.pathname === '/api/navidrome/recent-albums') { await json({ albums: [album] }); return; }
     if (url.pathname.startsWith('/api/tracklists/')) { await json([{ title: 'Intro', artist: 'Intro Artist', timeSec: 0 }, { title: 'Nothing To Hide WAKE YOUR MIND (BLACK HOLE )', artist: 'Cosmic Gate & Diana Miro', timeSec: 1050 }]); return; }
@@ -116,9 +129,7 @@ async function login(page: Page, user = 'audit-a') {
 
 const expected = '🎵 Om 17:30 in Cosmic Gate live at EDC Colombia 2026\n' +
   'Cosmic Gate & Diana Miro - Nothing To Hide WAKE YOUR MIND (BLACK HOLE )\n\n' +
-  `Android: https://music.cyberspeeze.online/go/set/${SONG}?t=1050\n\n` +
-  `IOS: https://music.cyberspeeze.online/app/set/${SONG}?t=1050\n\n` +
-  'YouTube: https://www.youtube.com/watch?v=yClxCRg6b-8&t=1050s\n\n#BeatmonkeyCrystal';
+  `https://music.cyberspeeze.online/listen/${RECORDING}?t=1050\n\n#BeatmonkeyCrystal`;
 
 async function openShare(page: Page) {
   await page.getByRole('button', { name: 'Deel liveset', exact: true }).click();
@@ -144,16 +155,17 @@ test('share composer: real source fixture, current store cue, same timestamps, n
   await expect(page.getByRole('dialog', { name: 'Tracklist', exact: true })).toContainText('Nothing To Hide');
   await page.keyboard.press('Escape');
   const share = await openShare(page);
-  await expect(share.getByLabel('Deeltekst', { exact: true })).toHaveText(expected);
+  await expect(share.getByRole('link', {name:'Open oorspronkelijke YouTube-video'})).toHaveAttribute('href', 'https://www.youtube.com/watch?v=yClxCRg6b-8');
   await share.getByRole('button', { name: /Vanaf dit moment/ }).click();
-  expect(await page.evaluate(() => (window as any).__shareCalls)).toEqual([{ title: 'Deel Liveset', text: expected }]);
+  await expect.poll(() => page.evaluate(() => (window as any).__shareCalls)).toEqual([{ title: 'Deel Liveset', text: expected }]);
   await page.evaluate(() => { (window as any).__cancelShare = true; });
   const cancelled = await openShare(page);
   await cancelled.getByRole('button', { name: 'Vanaf het begin', exact: true }).click();
   await expect(player).not.toContainText('Delen is niet gelukt');
+  await expect.poll(() => page.evaluate(() => (window as any).__shareCalls.length)).toBe(2);
   const calls = await page.evaluate(() => (window as any).__shareCalls);
   expect(calls[1].text).toContain('?t=0');
-  expect(calls[1].text).toContain('&t=0s');
+  expect(calls[1].text).not.toContain('youtube.com');
   expect(calls[1]).not.toHaveProperty('url');
   expect(leaks).toEqual([]);
 });
@@ -172,8 +184,45 @@ test('clipboard fallback preserves complete text, missing source omits only YouT
   await expect(player).toBeVisible();
   const share = await openShare(page);
   await share.getByRole('button', { name: 'Vanaf het begin', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__copied)).toBeTruthy();
   const text = await page.evaluate(() => (window as any).__copied);
-  expect(text).toBe(`🎵 Om 0:00 in Cosmic Gate live at EDC Colombia 2026\n\nAndroid: https://music.cyberspeeze.online/go/set/${SONG}?t=0\n\nIOS: https://music.cyberspeeze.online/app/set/${SONG}?t=0\n\n#BeatmonkeyCrystal`);
+  expect(text).toBe(`🎵 Om 0:00 in Cosmic Gate live at EDC Colombia 2026\n\nhttps://music.cyberspeeze.online/listen/${RECORDING}?t=0\n\n#BeatmonkeyCrystal`);
   await expect(player).toContainText('Link gekopieerd.');
+  expect(leaks).toEqual([]);
+});
+
+
+test('new recording link resolves after login, keeps distinct timestamps and denies inaccessible song', async ({ context, page }) => {
+  const leaks = await fixtures(context, page, { blockServiceWorker: true });
+  // Real 302 from a local server: WebKit cannot fulfil redirect statuses, and a
+  // genuine redirect is stronger evidence than an intercepted response anyway.
+  const http = await import('node:http');
+  const preview = new URL(test.info().project.use.baseURL!);
+  const server = http.createServer((req, res) => {
+    const input = new URL(req.url || '/', 'http://127.0.0.1');
+    const id = input.pathname.slice('/listen/'.length);
+    res.writeHead(302, { location: `${preview.origin}/app/set/${id}${input.search}`, 'x-fixture': '1', 'cache-control': 'no-store' });
+    res.end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as any).port as number;
+  try {
+    await page.goto(`http://127.0.0.1:${port}/listen/${RECORDING}?t=1050`);
+    await expect(page).toHaveURL(new RegExp(`/app/set/${RECORDING}\\?t=1050`));
+  } finally {
+    server.close();
+  }
+  await expect(page.getByLabel('Gebruikersnaam', { exact: true })).toBeVisible();
+  await page.getByLabel('Gebruikersnaam', { exact: true }).fill('audit-a');
+  await page.getByLabel('Wachtwoord', { exact: true }).fill('synthetic-fixture-only');
+  await page.getByRole('button', { name: 'Inloggen', exact: true }).click();
+  const player = page.getByRole('dialog', { name: 'Volledig scherm speler', exact: true });
+  await expect(player).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).__fixtureAudio?.currentTime)).toBe(1050);
+  await page.goto(`/app/set/${RECORDING}?t=42`);
+  await expect.poll(() => page.evaluate(() => (window as any).__fixtureAudio?.currentTime)).toBe(42);
+  await context.route('**/rest/getSong.view**', route => route.fulfill({ status:200, headers:{'x-fixture':'1','Access-Control-Allow-Origin':'*'}, contentType:'application/json', body:JSON.stringify({'subsonic-response':{status:'failed',error:{code:50,message:'denied'}}}) }));
+  await page.goto(`/app/set/${RECORDING}?t=99`);
+  await expect(page.getByRole('status')).toContainText('Gedeelde set openen mislukt');
   expect(leaks).toEqual([]);
 });

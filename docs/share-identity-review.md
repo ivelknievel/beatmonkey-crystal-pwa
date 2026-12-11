@@ -1,0 +1,19 @@
+# Recording share candidate — review and rollout boundaries
+
+This work relates to ivelknievel/beatmonkey-crystal#2. It is not a Navidrome upgrade or a general identity migration.
+
+## Contract
+
+* POST `/api/share/recordings` with `{ "kind": "song", "id": "..." }` or an unambiguous single-song `album` requires the existing Core session (Bearer header only). It idempotently returns a random `bm_` recording ID. GET `/api/share/recordings/{id}` requires the same session and resolves the **current** Navidrome song ID. Both routes authorize the caller server-side before any provider ID is returned; missing, ambiguous or unauthorized recordings fail closed with 404, an unreadable or unexpected Navidrome schema with 503. Clients still fetch the exact song through their own Subsonic account before playing.
+* **Authorization without passwords.** `app/share_access.py` (`NavidromeLibraryAuthorizer`) mirrors the access rule Navidrome 0.61.2 itself applies for `getSong` (`persistence/sql_base_repository.go` `applyLibraryFilter`): the user exists with the JWT's `user_id` and `user_name`, and is an admin **in the database** or has a `user_library` row for the file's `library_id`; missing files are rejected too. It reads only `user.id/user_name/is_admin`, `user_library.user_id/library_id` and `media_file.id/library_id/missing`, read-only. It never selects or decrypts the password column and makes no Subsonic or other network call. Revocation (user deleted/renamed, library removed) applies on the next request. Navidrome 0.61.2 has no per-user API keys or revocable per-user tokens (its only `ApiKey` setting is for Last.fm), so a token-based check is not available on this version.
+* Remaining coupling: this still depends on those Navidrome schema columns. A changed schema fails closed (503) rather than granting access; re-verify after any Navidrome upgrade.
+* `share_recordings` and typed `share_recording_aliases` are owned by Core, not Navidrome. Rebinding requires a separately verified one-to-one old/new relation; no automatic upgrade reconciliation is claimed. Old album links are not magically repaired; ambiguous or missing recordings are rejected. No titles/paths are used as identity evidence.
+* Canonical URL `/listen/bm_<32 hex>?t=<integer seconds>` is not a credential and sits outside the legacy `/go` and `/share` App Link prefixes, so older Android releases do not intercept it. The new Android build adds its own verified `/listen/` filter; `/go/recording/...` remains readable as an alias. Browsers get the example Caddy redirect to `/app/set/...` preserving the query; old `/go/set`, `/go/album`, `/app/set` and `/share` routes are untouched.
+* YouTube is an optional in-app action for a validated source URL. No YouTube URL appears in the shared message; no claim that its timeline aligns with the set. Existing unauthenticated `/api/navidrome/source` behaviour is unchanged and remains a policy question.
+
+## PRs / deployment gates
+
+* The PWA/Core PR is based on `fix/ios-pwa-audit-20261105` at `a6994224ff12ed97059e2d7e70d80a6a2301da2c`; the Android PR on `main` `0589d7bf83b08da07307ae18ce53e77e1c261031`. Neither branch deploys or merges anything.
+* The Core directory in this PWA repo is a partial historic snapshot. `deploy/patches/core-production-sanitized-baseline.patch` holds the small integration diff against the current production source; `deploy/tests/test_sanitized_production_core.py` boots the real Core app from a sanitized copy with synthetic users, non-decryptable stored passwords and all outbound HTTP blocked. Never copy files wholesale over production.
+* The Caddy example is a review fixture only; current production has no `/listen` route.
+* Not yet proven: real WhatsApp tap with old and new Android app, physical iPhone/Safari, real Google login, audible audio at the right second, end-to-end rights with real accounts. Dot reviews; no merge or deploy authorized.

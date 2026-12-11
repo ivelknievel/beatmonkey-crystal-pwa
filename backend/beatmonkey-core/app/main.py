@@ -39,7 +39,8 @@ from app.database import (
     upsert_tracklist,
     create_download_job,
     update_download_job,
-    get_download_job
+    get_download_job,
+    CORE_DB_PATH
 )
 
 from app.navidrome_client import create_navidrome_user
@@ -47,6 +48,7 @@ from app.metadata_service import DJMetadataService
 from app.set79_scraper import scrape_set79, normalize_set79_url
 from app.id_track_resolver import router as id_track_resolver_router
 from app.unified_runtime import configure_unified, install_unified
+from app.share_identity import create_share_identity_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -150,6 +152,7 @@ def get_current_user(token: str = Depends(get_token_from_request)) -> dict:
 
 # Register unified session and download routers
 install_unified(app, get_current_user)
+app.include_router(create_share_identity_router(CORE_DB_PATH, NAVIDROME_DB_PATH, get_current_user))
 
 def get_current_admin_user(current_user: dict = Depends(get_current_user)) -> dict:
     if not current_user.get("is_admin"):
