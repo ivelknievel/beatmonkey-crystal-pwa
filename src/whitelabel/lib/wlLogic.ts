@@ -75,6 +75,34 @@ export function isResumeEligible(position: number, duration: number): boolean {
   return Number.isFinite(position) && Number.isFinite(duration) && duration > 0 && position > 30 && position < duration - 60;
 }
 
+/** Below this the difference is save cadence, not another device's position. */
+export const DECK_POSITION_TOLERANCE_SEC = 5;
+
+/**
+ * Should a stopped deck follow the server play queue? The Subsonic queue is last-write-wins
+ * and shared by every device of one account, so the newer entry is the truth — except on a
+ * device that produced progress after that entry was written (`localProgressAt` >
+ * `serverChangedAt`), which has not been published yet. Timestamps are epoch ms; 0/undefined
+ * means "unknown", in which case the server entry wins.
+ */
+export function shouldFollowServerDeck(input: {
+  sameSong: boolean;
+  localPosition: number;
+  serverPosition: number;
+  localProgressAt?: number;
+  serverChangedAt?: number;
+  toleranceSec?: number;
+}): { adoptDeck: boolean; adoptPosition: boolean } {
+  const tolerance = input.toleranceSec ?? DECK_POSITION_TOLERANCE_SEC;
+  const local = Number.isFinite(input.localProgressAt) && input.localProgressAt! > 0 ? input.localProgressAt! : 0;
+  const server = Number.isFinite(input.serverChangedAt) && input.serverChangedAt! > 0 ? input.serverChangedAt! : 0;
+  if (local > 0 && server > 0 && server < local) return { adoptDeck: false, adoptPosition: false };
+  if (!input.sameSong) return { adoptDeck: true, adoptPosition: false };
+  const delta = Math.abs((input.serverPosition || 0) - (input.localPosition || 0));
+  if (!(delta > tolerance)) return { adoptDeck: false, adoptPosition: false };
+  return { adoptDeck: false, adoptPosition: true };
+}
+
 export function minutesLeft(position: number, duration: number): number {
   return Math.max(0, Math.round((duration - position) / 60));
 }

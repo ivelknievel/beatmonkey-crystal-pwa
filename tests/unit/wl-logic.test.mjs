@@ -60,6 +60,30 @@ test('resume eligibility (30 s < pos < dur − 60 s) and catalogue numbers', () 
   assert.equal(L.catalogueNumber(247, 248), 'BM-0001');
 });
 
+test('cross-device handover: when a paused deck follows the server play queue', () => {
+  const now = 1_000_000_000;
+  const idle = { adoptDeck: false, adoptPosition: false };
+  // Empty deck: always take whatever the account's queue holds.
+  assert.deepEqual(L.shouldFollowServerDeck({ sameSong: false, localPosition: 0, serverPosition: 1278, serverChangedAt: now }),
+    { adoptDeck: true, adoptPosition: false });
+  // Paused here, the other device wrote later → that point wins.
+  assert.deepEqual(L.shouldFollowServerDeck({ sameSong: true, localPosition: 200, serverPosition: 1308, localProgressAt: now - 60000, serverChangedAt: now }),
+    { adoptDeck: false, adoptPosition: true });
+  // Our own unpublished progress is newer than the server entry → keep it.
+  assert.deepEqual(L.shouldFollowServerDeck({ sameSong: true, localPosition: 200, serverPosition: 1308, localProgressAt: now, serverChangedAt: now - 60000 }), idle);
+  // Save cadence, not a handover: a few seconds of difference is not another device.
+  assert.deepEqual(L.shouldFollowServerDeck({ sameSong: true, localPosition: 200, serverPosition: 203, localProgressAt: now, serverChangedAt: now }), idle);
+  assert.deepEqual(L.shouldFollowServerDeck({ sameSong: true, localPosition: 200, serverPosition: 206, localProgressAt: now, serverChangedAt: now }),
+    { adoptDeck: false, adoptPosition: true });
+  // A different set replaces a stopped deck, but never a newer local position.
+  assert.deepEqual(L.shouldFollowServerDeck({ sameSong: false, localPosition: 2603, serverPosition: 900, localProgressAt: now - 5000, serverChangedAt: now }),
+    { adoptDeck: true, adoptPosition: false });
+  assert.deepEqual(L.shouldFollowServerDeck({ sameSong: false, localPosition: 2603, serverPosition: 900, localProgressAt: now, serverChangedAt: now - 5000 }), idle);
+  // Unknown server clock: the shared entry still wins (it may come from an older server).
+  assert.deepEqual(L.shouldFollowServerDeck({ sameSong: false, localPosition: 0, serverPosition: 900 }),
+    { adoptDeck: true, adoptPosition: false });
+});
+
 test('festival extraction and sleeve style', () => {
   const known = ['Ultra', 'Awakenings', 'Time Warp', 'ADE'];
   assert.equal(L.extractFestivalName('Joris Voorn @ Awakenings 2025', known), 'Awakenings');

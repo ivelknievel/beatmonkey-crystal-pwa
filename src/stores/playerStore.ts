@@ -1,11 +1,15 @@
 import { create } from 'zustand';
 import { findActiveCueIndex } from '../utils/cues';
-import { AudioEngine } from '../engine/AudioEngine';
+import { AudioEngine, lastLocalProgressAt } from '../engine/AudioEngine';
+import { shouldFollowServerDeck } from '../whitelabel/lib/wlLogic';
 import type { ArtistInfo, AudioState, FestivalInfo, PlayerStatus, SetInfo, TrackCue } from '../types';
 import { getAlbum, getStarred, starAlbum, unstarAlbum, getPlayQueue, getCoverUrl } from '../services/subsonic';
 import { offlineBlobForAlbum } from '../whitelabel/lib/offline';
 
 const LIKED_SETS_STORAGE_KEY = 'beatmonkey_liked_sets';
+/** Two focus events in a row must not each cost a play-queue request. */
+const DECK_SYNC_MIN_INTERVAL_MS = 4000;
+let lastDeckSyncAt = 0;
 let accountScope: string | null = null;
 let accountGeneration = 0;
 let selectionGeneration = 0;
@@ -65,6 +69,11 @@ export interface PlayerActions {
   setCurrentTime: (currentTime: number) => void;
   setError: (error: string | null) => void;
   restoreLastPosition: () => Promise<void>;
+  /**
+   * Follow the account's server play queue: another device (phone ⇄ desktop) may have
+   * stopped somewhere else, and a paused deck here must continue at that point.
+   */
+  syncDeckFromServer: (options?: { force?: boolean }) => Promise<void>;
   
   // Library & Favorites Actions
   syncLikedSets: () => Promise<void>;
@@ -196,17 +205,51 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   restoreLastPosition: async () => {
     let pendingShare = false;
     try { pendingShare = !!sessionStorage.getItem('auth_return_url')?.startsWith('/set/'); } catch { /* optional storage */ }
-    if (window.location.pathname.startsWith('/app/set/') || pendingShare || get().currentSetId) return;
+    if (pendingShare) return;
+    // A fresh start (or a fresh login) always asks the server once, unthrottled.
+    lastDeckSyncAt = 0;
+    await get().syncDeckFromServer({ force: true });
+  },
+
+  syncDeckFromServer: async (options) => {
+    const now = Date.now();
+    if (!options?.force && now - lastDeckSyncAt < DECK_SYNC_MIN_INTERVAL_MS) return;
+    lastDeckSyncAt = now;
+    // A shared set route owns selection and position; never replace it from the queue.
+    if (typeof window !== 'undefined' && /\/set\//.test(window.location.pathname)) return;
+    const current = get();
+    // Audio on this device always wins. A loading selection is owned by its caller.
+    if (current.isPlaying || current.status === 'loading') return;
     const selected = ++selectionGeneration;
     const account = accountGeneration;
     const active = () => selected === selectionGeneration && account === accountGeneration;
+    let pq: Awaited<ReturnType<typeof getPlayQueue>> = null;
+    try { pq = await getPlayQueue(); } catch { return; }
+    if (!active() || !pq?.songId || get().isPlaying) return;
+    const state = get();
+    const sameSong = Boolean(state.currentSetId) && state.currentSongId === pq.songId;
+    const serverPosition = safePosition(pq.position / 1000, sameSong ? state.duration : 0);
+    const decision = shouldFollowServerDeck({
+      sameSong,
+      localPosition: state.currentTime,
+      serverPosition,
+      localProgressAt: lastLocalProgressAt(),
+      serverChangedAt: pq.changedAt,
+    });
+    if (sameSong) {
+      if (!decision.adoptPosition) return;
+      set({ currentTime: serverPosition });
+      AudioEngine.seek(serverPosition);
+      return;
+    }
+    if (!decision.adoptDeck) return;
     try {
-      const pq = await getPlayQueue();
-      if (!active() || !pq?.songId) return;
       const data = await getAlbum(pq.albumId || pq.songId);
-      if (!active() || !data?.album) return;
-      const album = data.album;
-      if (!album.song?.some((song: { id: string }) => song.id === pq.songId)) return;
+      if (!active() || get().isPlaying) return;
+      const album = data?.album;
+      if (!album) return;
+      // Never guess: the queued song must belong to the album we just resolved.
+      if (!album.song?.some((song: { id: string }) => song.id === pq!.songId)) return;
       const setInfo: SetInfo = { id: album.id, songId: pq.songId,
         title: album.title || album.name || 'Live Set', artist: album.artist || 'Unknown',
         coverArt: getCoverUrl(album.coverArt || album.id), duration: album.duration || 0,

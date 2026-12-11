@@ -77,6 +77,33 @@ function useDeckTracklist() {
 const PLAYED_THROTTLE_MS = 5000;
 
 /**
+ * Cross-device handover: a phone may have stopped somewhere else while this window stayed
+ * open. On focus/visibility/pageshow (and once a minute while visible) a *paused* deck
+ * follows the account's server play queue, so the set continues at the other device's
+ * point instead of this window's stale position. Never interrupts local audio.
+ */
+function useServerDeckSync(enabled: boolean) {
+  useEffect(() => {
+    // Only a signed-in session has a play queue to follow.
+    if (!enabled) return;
+    const sync = () => {
+      if (document.visibilityState !== 'visible') return;
+      void usePlayerStore.getState().syncDeckFromServer();
+    };
+    window.addEventListener('focus', sync);
+    window.addEventListener('pageshow', sync);
+    document.addEventListener('visibilitychange', sync);
+    const timer = window.setInterval(sync, 60000);
+    return () => {
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('pageshow', sync);
+      document.removeEventListener('visibilitychange', sync);
+      window.clearInterval(timer);
+    };
+  }, [enabled]);
+}
+
+/**
  * Record local per-set playback progress for Catalogue's "Unplayed" filter.
  * Throttled to at most once every 5 s while a set is current, plus immediately
  * when playback stops or the shell unmounts / hides.
@@ -162,6 +189,7 @@ export function WlShell() {
   useWlLibraryLoader(isAuthenticated);
   useDeckTracklist();
   usePlayedProgressRecorder();
+  useServerDeckSync(isAuthenticated && !isAuthCallback);
 
   // Durable favourite writes: only for a signed-in session, scoped to that account.
   useEffect(() => {

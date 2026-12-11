@@ -11,6 +11,10 @@ let pendingStartTime: number | null = null;
 let currentSongId: string | null = null;
 let currentAlbumId: string | null = null;
 let lastSaveTimestamp = 0;
+// Timestamp (ms) of the last progress this device actually produced (play, seek, playback
+// ticks). A deck that was only restored from the server has none: closing that window must
+// not write its stale position back over a newer position from another device.
+let localProgressAt = 0;
 let generation = 0;
 let accountGeneration = 0;
 let playAttempt = 0;
@@ -191,8 +195,17 @@ function stopVisualization(): void {
   }
 }
 
+/** When this device last produced playback progress (0 = only restored, never played). */
+export function lastLocalProgressAt(): number {
+  return localProgressAt;
+}
+
 export function savePlaybackPosition(): Promise<void> {
   if (!audio || !currentSongId || /^(https?:|blob:)/.test(currentSongId)) return Promise.resolve();
+  // Nothing was played, seeked or advanced on this device since the source was loaded, so
+  // there is no local progress to publish. Writing here would overwrite the position another
+  // device saved in the meantime (Subsonic play queues are last-write-wins).
+  if (!localProgressAt) return Promise.resolve();
   const pos = clampTime(audio.currentTime);
   if (pos < 10) return Promise.resolve();
   const key = `${generation}:${currentSongId}:${pos}`;
@@ -317,6 +330,7 @@ function updateMediaSessionMetadata(meta: Partial<SetInfo>) {
 // Audio Event Handlers
 function onPlay() {
   if (suppressEvents || !currentSongId || !audio || audio.paused) return;
+  localProgressAt = Date.now();
   emitState({
     status: 'playing',
     error: null,
@@ -376,6 +390,7 @@ function onSeeked() {
 
 function onTimeUpdate() {
   if (!audio || !currentSongId || suppressEvents) return;
+  if (!audio.paused) localProgressAt = Date.now();
   const now = Date.now();
   if (now - lastSaveTimestamp >= 30000) {
     savePlaybackPosition();
@@ -414,6 +429,7 @@ function clearSource() {
   playAttempt++;
   lastSavedKey = null;
   lastSaveTimestamp = 0;
+  localProgressAt = 0;
   currentSongId = null;
   currentAlbumId = null;
   currentSetMetadata = null;
@@ -534,6 +550,8 @@ export const AudioEngine = {
     lastSaveTimestamp = Date.now();
     lastSavedKey = null;
     pendingStartTime = clampTime(startTime, metadata?.duration || 0);
+    // A freshly loaded (possibly restored) source has no local progress of its own yet.
+    localProgressAt = 0;
     // blob: sources come from the White Label offline cache; never rewrite them to a stream URL.
     audio.src = /^(https?:|blob:)/.test(idOrUrl) ? idOrUrl : getStreamUrl(idOrUrl);
     audio.load();
@@ -581,6 +599,7 @@ export const AudioEngine = {
 
   seek(time: number) {
     if (!audio || !currentSongId) return;
+    localProgressAt = Date.now();
     const targetTime = clampTime(time);
     pendingStartTime = targetTime;
     if (audio.readyState >= 1) {

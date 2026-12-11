@@ -385,7 +385,7 @@ export async function unstarAlbum(albumId: string): Promise<boolean> {
 }
 
 // Haal de laatste playback positie op van de server
-export async function getPlayQueue(): Promise<{ songId: string; position: number; albumId?: string } | null> {
+export async function getPlayQueue(): Promise<{ songId: string; position: number; albumId?: string; changedAt?: number } | null> {
   try {
     const auth = getAuthParams();
     const url = `${BASE}/getPlayQueue?${auth}`;
@@ -396,10 +396,13 @@ export async function getPlayQueue(): Promise<{ songId: string; position: number
     if (!resp || resp.status !== 'ok' || !resp.playQueue) return null;
     const pq = resp.playQueue;
     const entry = pq.entry?.[0] || null;
+    // `changed` is the server clock for this entry: the only cross-device ordering signal.
+    const changedAt = typeof pq.changed === 'string' ? Date.parse(pq.changed) : NaN;
     return {
       songId: pq.current || entry?.id || '',
       position: pq.position || 0,
       albumId: entry?.albumId || undefined,
+      changedAt: Number.isFinite(changedAt) ? changedAt : undefined,
     };
   } catch {
     return null;

@@ -126,6 +126,8 @@ export interface Watch {
   favouriteMomentRequests: string[];
   importRequests: Array<{ method: string; pathname: string; body: unknown }>;
   bugReportRequests: Array<{ method: string; pathname: string; hasAuth: boolean; body: unknown }>;
+  /** `POST savePlayQueue` writes this client sent (cross-device handover must not clobber). */
+  playQueueWrites: string[];
 }
 
 export interface FixtureOptions {
@@ -133,6 +135,11 @@ export interface FixtureOptions {
   restoreAt?: number;
   /** Optional synthetic album id to restore from playQueue (defaults to PLAY.id). */
   restoreSetId?: string;
+  /**
+   * Cross-device handover: expose `window.__wlSetPlayQueue(setId, seconds)` so a spec can
+   * make another device's save appear on the server while this page stays open.
+   */
+  playQueueSwitchable?: boolean;
   /** 'error': every tracklist endpoint answers 500 (the existing service then reports no tracklist). */
   tracklist?: 'ok' | 'error';
   /** Serve audible sine-wave WAV instead of silent WAV (for real WebAudio analyser tests). */
@@ -166,8 +173,15 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
   const watch: Watch = {
     leaks: [], external: [], appScope: [], pageErrors: [], consoleErrors: [],
     bioRequests: [], searchRequests: [], albumListRequests: [], favouriteMomentRequests: [],
-    importRequests: [], bugReportRequests: [],
+    importRequests: [], bugReportRequests: [], playQueueWrites: [],
   };
+  // Mutable play queue: another device writing to the account while this page is open.
+  let playQueue: { setId?: string; at?: number } = { setId: options.restoreSetId, at: options.restoreAt };
+  if (options.playQueueSwitchable) {
+    await page.exposeFunction('__wlSetPlayQueue', (setId: string, at: number) => {
+      playQueue = { setId, at };
+    });
+  }
   page.on('response', r => {
     const u = new URL(r.url());
     if (u.hostname === PROD_HOST && r.headers()['x-fixture'] !== '1') watch.leaks.push(r.url());
@@ -329,8 +343,15 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
       if (method === 'getAlbum') { const a = [...ALBUMS, ...EXTRA_ALBUMS, LONG, SEARCH_ONLY_ALBUM].find(x => x.id === url.searchParams.get('id')); await sub(a ? { album: a } : {}); return; }
       if (method === 'getSong') { const s = [...ALBUMS, ...EXTRA_ALBUMS, LONG, SEARCH_ONLY_ALBUM].flatMap(a => a.song).find(x => x.id === url.searchParams.get('id')); await sub(s ? { song: s } : {}); return; }
       if (method === 'getPlayQueue') {
-        const target = (options.restoreSetId ? ALBUMS.find(a => a.id === options.restoreSetId) : null) ?? PLAY;
-        await sub(options.restoreAt ? { playQueue: { current: target.song[0].id, position: options.restoreAt * 1000, entry: [{ id: target.song[0].id, albumId: target.id }] } } : {});
+        const target = (playQueue.setId ? ALBUMS.find(a => a.id === playQueue.setId) : null) ?? PLAY;
+        await sub(playQueue.at
+          ? { playQueue: { current: target.song[0].id, position: playQueue.at * 1000, entry: [{ id: target.song[0].id, albumId: target.id }], changed: new Date().toISOString() } }
+          : {});
+        return;
+      }
+      if (method === 'savePlayQueue') {
+        watch.playQueueWrites.push(req.url());
+        await sub({});
         return;
       }
       if (method === 'getStarred2') { await sub({ starred2: { album: [ALBUMS[3], ALBUMS[5]].map(({ song: _s, ...a }) => a), song: [] } }); return; }
