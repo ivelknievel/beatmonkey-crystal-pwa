@@ -487,6 +487,317 @@ class Flow(unittest.TestCase):
         self.assertEqual(row["state"], "queued")
         self.assertEqual(row["result"], "inference_error:invalid_json")
 
+    def test_openai_compatible_success_codeblock_and_refusal(self):
+        from app import artist_worker as worker
+        from unittest.mock import patch
+        import httpx
+        from contextlib import contextmanager
+
+        seen_urls = []
+        payloads = [
+            json.dumps(
+                {
+                    "artist": NAME,
+                    "confidence": "high",
+                    "reason": "Direct B2B credit before festival name",
+                }
+            ),
+            "```json\n"
+            + json.dumps(
+                {
+                    "artist": NAME,
+                    "confidence": "high",
+                    "reason": "Fenced JSON response",
+                }
+            )
+            + "\n```",
+            json.dumps(
+                {
+                    "artist": "",
+                    "confidence": "low",
+                    "reason": "Event name only, no performer",
+                }
+            ),
+            json.dumps(
+                {
+                    "artist": NAME,
+                    "confidence": "low",
+                    "reason": "Uncertain match",
+                }
+            ),
+        ]
+
+        @contextmanager
+        def stream(method, url, **options):
+            seen_urls.append(url)
+            self.assertEqual(
+                options["headers"]["Authorization"], "Bearer openai-fixture-key"
+            )
+            self.assertNotIn("openai-fixture-key", url)
+            self.assertFalse(options["follow_redirects"])
+            self.assertFalse(options["trust_env"])
+            self.assertEqual(options["timeout"], worker.GEMINI_TIMEOUT)
+            body = options["json"]
+            self.assertEqual(body["model"], "google/gemini-3.5-flash")
+            self.assertNotIn("tools", body)
+            self.assertNotIn("tool_choice", body)
+            self.assertNotIn("functions", body)
+            self.assertEqual(body["response_format"], {"type": "json_object"})
+            self.assertEqual(body["messages"][0]["role"], "system")
+            self.assertEqual(
+                json.loads(body["messages"][1]["content"]), {"title": TITLE}
+            )
+            yield httpx.Response(
+                200,
+                request=httpx.Request(method, url),
+                json={
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {"role": "assistant", "content": payloads.pop(0)},
+                        }
+                    ]
+                },
+            )
+
+        with patch.dict(
+            os.environ,
+            {
+                "ARTIST_INFERENCE": "gemini",
+                "ARTIST_API_BASE": "https://nano-gpt.com/api/v1",
+                "ARTIST_API_KEY": "openai-fixture-key",
+            },
+            clear=True,
+        ), patch.object(worker.httpx, "stream", stream):
+            res = worker.analyse(TITLE)
+            self.assertEqual(res["artist"], NAME)
+            self.assertEqual(res["confidence"], "high")
+            self.assertEqual(ar.proposal(TITLE, res), NAME)
+
+            # Markdown codeblock JSON
+            res_fenced = worker.analyse(TITLE)
+            self.assertEqual(res_fenced["artist"], NAME)
+            self.assertEqual(res_fenced["confidence"], "high")
+
+            # Refusals
+            self.assertEqual(worker.analyse(TITLE), {})
+            self.assertEqual(worker.analyse(TITLE), {})
+
+        self.assertEqual(
+            seen_urls,
+            ["https://nano-gpt.com/api/v1/chat/completions"] * 4,
+        )
+
+        # Full /chat/completions URL in ARTIST_API_BASE is not doubled; tool_calls refused
+        @contextmanager
+        def tool_call_stream(method, url, **options):
+            self.assertEqual(url, "https://nano-gpt.com/api/v1/chat/completions")
+            yield httpx.Response(
+                200,
+                request=httpx.Request(method, url),
+                json={
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {
+                                "role": "assistant",
+                                "content": json.dumps(
+                                    {
+                                        "artist": NAME,
+                                        "confidence": "high",
+                                        "reason": "ok",
+                                    }
+                                ),
+                                "tool_calls": [{"id": "1", "type": "function"}],
+                            },
+                        }
+                    ]
+                },
+            )
+
+        with patch.dict(
+            os.environ,
+            {
+                "ARTIST_INFERENCE": "gemini",
+                "ARTIST_API_BASE": "https://nano-gpt.com/api/v1/chat/completions",
+                "ARTIST_API_KEY": "openai-fixture-key",
+            },
+            clear=True,
+        ), patch.object(worker.httpx, "stream", tool_call_stream):
+            self.assertEqual(worker.analyse(TITLE), {})
+
+        # Config validation
+        with patch.dict(
+            os.environ,
+            {
+                "ARTIST_INFERENCE": "gemini",
+                "ARTIST_API_BASE": "https://nano-gpt.com/api/v1",
+            },
+            clear=True,
+        ):
+            with self.assertRaises(worker.InferenceError) as ctx:
+                worker.analyse(TITLE)
+            self.assertEqual(ctx.exception.status, "missing_api_key")
+
+        with patch.dict(
+            os.environ,
+            {
+                "ARTIST_INFERENCE": "gemini",
+                "ARTIST_API_BASE": "http://insecure.example/v1",
+                "ARTIST_API_KEY": "k",
+            },
+            clear=True,
+        ):
+            with self.assertRaises(worker.InferenceError) as ctx:
+                worker.analyse(TITLE)
+            self.assertEqual(ctx.exception.status, "invalid_api_base")
+
+    def test_openai_compatible_errors_402_429_timeout_invalid_json(self):
+        from app import artist_worker as worker
+        from unittest.mock import patch
+        import httpx
+        from contextlib import contextmanager
+
+        base_env = {
+            "ARTIST_INFERENCE": "gemini",
+            "ARTIST_API_BASE": "https://nano-gpt.com/api/v1",
+            "ARTIST_API_KEY": "openai-fixture-key",
+        }
+        self.post()
+
+        # 402 Payment Required: clear error, no retry, job stays queued
+        sleeps = []
+        calls = 0
+
+        @contextmanager
+        def payment_stream(method, url, **options):
+            nonlocal calls
+            calls += 1
+            yield httpx.Response(
+                402,
+                request=httpx.Request(method, url),
+                json={"error": {"message": "Insufficient balance"}},
+            )
+
+        with patch.dict(os.environ, base_env, clear=True), patch.object(
+            worker.httpx, "stream", payment_stream
+        ):
+            with self.assertRaises(worker.InferenceError) as ctx:
+                worker.analyse({"title": TITLE}, sleep=sleeps.append)
+            self.assertEqual(ctx.exception.status, "payment_required")
+            self.assertEqual(ctx.exception.http_status, 402)
+            self.assertEqual(calls, 1)
+            self.assertEqual(sleeps, [])
+            with self.assertRaises(worker.InferenceError):
+                self.q.step(
+                    self.q.rows()[0],
+                    lambda src: worker.analyse(src, sleep=lambda _: None),
+                    None,
+                    None,
+                    None,
+                )
+        row = self.q.rows()[0]
+        self.assertEqual(row["state"], "queued")
+        self.assertEqual(row["result"], "inference_error:payment_required")
+
+        # 429 Rate Limited: bounded retry, job stays queued
+        sleeps.clear()
+
+        @contextmanager
+        def rate_limit_stream(method, url, **options):
+            yield httpx.Response(
+                429,
+                headers={"Retry-After": "999"},
+                request=httpx.Request(method, url),
+                json={"error": {"code": 429}},
+            )
+
+        with patch.dict(os.environ, base_env, clear=True), patch.object(
+            worker.httpx, "stream", rate_limit_stream
+        ):
+            with self.assertRaises(worker.InferenceError) as ctx:
+                worker.analyse({"title": TITLE}, sleep=sleeps.append)
+            self.assertEqual(ctx.exception.status, "rate_limited")
+            self.assertEqual(ctx.exception.http_status, 429)
+            self.assertEqual(len(sleeps), worker.GEMINI_MAX_ATTEMPTS - 1)
+            self.assertTrue(all(0 < d <= worker.GEMINI_MAX_BACKOFF for d in sleeps))
+            with self.assertRaises(worker.InferenceError):
+                self.q.step(
+                    self.q.rows()[0],
+                    lambda src: worker.analyse(src, sleep=lambda _: None),
+                    None,
+                    None,
+                    None,
+                )
+        row = self.q.rows()[0]
+        self.assertEqual(row["state"], "queued")
+        self.assertEqual(row["result"], "inference_error:rate_limited")
+
+        # Timeout: bounded retry, job stays queued
+        sleeps.clear()
+
+        @contextmanager
+        def timeout_stream(method, url, **options):
+            raise httpx.ReadTimeout("timed out")
+            yield  # pragma: no cover
+
+        with patch.dict(os.environ, base_env, clear=True), patch.object(
+            worker.httpx, "stream", timeout_stream
+        ):
+            with self.assertRaises(worker.InferenceError) as ctx:
+                worker.analyse({"title": TITLE}, sleep=sleeps.append)
+            self.assertEqual(ctx.exception.status, "timeout")
+            self.assertEqual(len(sleeps), worker.GEMINI_MAX_ATTEMPTS - 1)
+            self.assertTrue(all(0 < d <= worker.GEMINI_MAX_BACKOFF for d in sleeps))
+            with self.assertRaises(worker.InferenceError):
+                self.q.step(
+                    self.q.rows()[0],
+                    lambda src: worker.analyse(src, sleep=lambda _: None),
+                    None,
+                    None,
+                    None,
+                )
+        row = self.q.rows()[0]
+        self.assertEqual(row["state"], "queued")
+        self.assertEqual(row["result"], "inference_error:timeout")
+
+        # Invalid JSON: clear error, job stays queued
+        @contextmanager
+        def bad_json_stream(method, url, **options):
+            yield httpx.Response(
+                200,
+                request=httpx.Request(method, url),
+                json={
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {
+                                "role": "assistant",
+                                "content": "```json\n{not valid json\n```",
+                            },
+                        }
+                    ]
+                },
+            )
+
+        with patch.dict(os.environ, base_env, clear=True), patch.object(
+            worker.httpx, "stream", bad_json_stream
+        ):
+            with self.assertRaises(worker.InferenceError) as ctx:
+                worker.analyse({"title": TITLE}, sleep=lambda _: None)
+            self.assertEqual(ctx.exception.status, "invalid_json")
+            with self.assertRaises(worker.InferenceError):
+                self.q.step(
+                    self.q.rows()[0],
+                    lambda src: worker.analyse(src, sleep=lambda _: None),
+                    None,
+                    None,
+                    None,
+                )
+        row = self.q.rows()[0]
+        self.assertEqual(row["state"], "queued")
+        self.assertEqual(row["result"], "inference_error:invalid_json")
+
     def test_telegram_destination(self):
         from app.artist_worker import Telegram
         from unittest.mock import patch

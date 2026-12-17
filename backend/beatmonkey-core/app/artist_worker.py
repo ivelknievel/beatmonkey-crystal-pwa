@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import time
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -14,6 +15,7 @@ from app.artist_evidence import LABEL, clean
 from app.artist_reports import configured
 
 DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_OPENAI_MODEL = "google/gemini-3.5-flash"
 GEMINI_ENDPOINT = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
@@ -23,6 +25,8 @@ GEMINI_BACKOFF_BASE = 1.0
 GEMINI_MAX_BACKOFF = 4.0
 GEMINI_MAX_BYTES = 32768
 MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+OPENAI_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
+FENCE_RE = re.compile(r"^```(?:[A-Za-z0-9_-]+)?\s*\n?(.*?)\n?\s*```$", re.S)
 SENSITIVE_RE = re.compile(
     r"[/\\]|\S+@\S+|[A-Za-z0-9_-]{32,}|\.(?:mp3|flac|wav|m4a|ogg|aac|sqlite|db|json|log|py)\b",
     re.I,
@@ -58,6 +62,23 @@ class InferenceError(RuntimeError):
         self.http_status = http_status
 
 
+def _openai_chat_url(base):
+    parsed = urlsplit(base)
+    if (
+        parsed.scheme != "https"
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise InferenceError("invalid_api_base", "Invalid ARTIST_API_BASE")
+    cleaned = base.rstrip("/")
+    if cleaned.endswith("/chat/completions"):
+        return cleaned
+    return cleaned + "/chat/completions"
+
+
 def _gemini_config():
     mode = (os.getenv("ARTIST_INFERENCE") or "gemini").strip().lower()
     if mode != "gemini":
@@ -65,6 +86,25 @@ def _gemini_config():
             "unsupported_inference",
             "Only ARTIST_INFERENCE=gemini is supported",
         )
+    api_base = (os.getenv("ARTIST_API_BASE") or "").strip()
+    if api_base:
+        url = _openai_chat_url(api_base)
+        key = (os.getenv("ARTIST_API_KEY") or "").strip()
+        if not key:
+            raise InferenceError(
+                "missing_api_key",
+                "ARTIST_API_KEY is required when ARTIST_API_BASE is set",
+            )
+        model = (os.getenv("ARTIST_MODEL") or DEFAULT_OPENAI_MODEL).strip()
+        if (
+            not OPENAI_MODEL_RE.fullmatch(model)
+            or ".." in model
+            or "//" in model
+            or model.endswith("/")
+        ):
+            raise InferenceError("invalid_model", "Invalid ARTIST_MODEL")
+        return "openai", url, key, model
+
     key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if not key:
         raise InferenceError(
@@ -74,7 +114,7 @@ def _gemini_config():
     model = (os.getenv("ARTIST_MODEL") or DEFAULT_MODEL).strip()
     if not MODEL_RE.fullmatch(model):
         raise InferenceError("invalid_model", "Invalid ARTIST_MODEL")
-    return key, model
+    return "native", GEMINI_ENDPOINT.format(model=model), key, model
 
 
 def _minimal_payload(src):
@@ -120,6 +160,38 @@ def _retry_delay(attempt, retry_after=None):
     return base
 
 
+def _extract_json_text(raw):
+    text = raw.strip()
+    match = FENCE_RE.fullmatch(text)
+    if match:
+        return match.group(1).strip()
+    return text
+
+
+def _parse_model_json(raw_text):
+    try:
+        data = json.loads(_extract_json_text(raw_text))
+    except (ValueError, RecursionError) as exc:
+        raise InferenceError("invalid_json", "Invalid JSON payload from Gemini") from exc
+    if not isinstance(data, dict) or set(data) != {"artist", "confidence", "reason"}:
+        raise InferenceError("invalid_json", "Gemini JSON did not match required schema")
+    artist = data["artist"]
+    confidence = data["confidence"]
+    reason = data["reason"]
+    if not isinstance(artist, str) or not isinstance(confidence, str) or not isinstance(reason, str):
+        raise InferenceError("invalid_json", "Gemini JSON field types invalid")
+    if confidence not in ("high", "low"):
+        raise InferenceError("invalid_json", "Gemini confidence must be high or low")
+    artist = artist.strip()
+    reason = clean(reason, 200)
+    if not artist or confidence != "high":
+        return {}
+    cleaned_artist = clean(artist, 120)
+    if not cleaned_artist or not reason:
+        return {}
+    return {"artist": cleaned_artist, "confidence": "high", "reason": reason}
+
+
 def _parse_gemini_response(buf):
     try:
         envelope = json.loads(buf)
@@ -151,27 +223,46 @@ def _parse_gemini_response(buf):
             text_parts.append(part["text"])
     if len(text_parts) != 1 or not isinstance(text_parts[0], str):
         raise InferenceError("invalid_json", "Missing Gemini text payload")
+    return _parse_model_json(text_parts[0])
+
+
+def _parse_openai_response(buf):
     try:
-        data = json.loads(text_parts[0])
+        envelope = json.loads(buf)
     except (ValueError, RecursionError) as exc:
-        raise InferenceError("invalid_json", "Invalid JSON payload from Gemini") from exc
-    if not isinstance(data, dict) or set(data) != {"artist", "confidence", "reason"}:
-        raise InferenceError("invalid_json", "Gemini JSON did not match required schema")
-    artist = data["artist"]
-    confidence = data["confidence"]
-    reason = data["reason"]
-    if not isinstance(artist, str) or not isinstance(confidence, str) or not isinstance(reason, str):
-        raise InferenceError("invalid_json", "Gemini JSON field types invalid")
-    if confidence not in ("high", "low"):
-        raise InferenceError("invalid_json", "Gemini confidence must be high or low")
-    artist = artist.strip()
-    reason = clean(reason, 200)
-    if not artist or confidence != "high":
+        raise InferenceError("invalid_json", "Invalid JSON envelope from Gemini") from exc
+    if not isinstance(envelope, dict):
+        raise InferenceError("invalid_json", "Unexpected Gemini response type")
+    choices = envelope.get("choices")
+    if not isinstance(choices, list) or len(choices) != 1:
+        raise InferenceError("invalid_json", "Missing Gemini choice")
+    choice = choices[0]
+    if not isinstance(choice, dict):
+        raise InferenceError("invalid_json", "Invalid Gemini choice")
+    if choice.get("finish_reason") != "stop":
         return {}
-    cleaned_artist = clean(artist, 120)
-    if not cleaned_artist or not reason:
+    message = choice.get("message")
+    if not isinstance(message, dict):
+        raise InferenceError("invalid_json", "Missing Gemini message")
+    if message.get("tool_calls") or message.get("function_call"):
         return {}
-    return {"artist": cleaned_artist, "confidence": "high", "reason": reason}
+    content = message.get("content")
+    if isinstance(content, list):
+        text_parts = []
+        for part in content:
+            if not isinstance(part, dict):
+                raise InferenceError("invalid_json", "Invalid Gemini content part")
+            if part.get("type") != "text" or not isinstance(part.get("text"), str):
+                return {}
+            text_parts.append(part["text"])
+        if len(text_parts) != 1:
+            raise InferenceError("invalid_json", "Missing Gemini text payload")
+        raw_text = text_parts[0]
+    elif isinstance(content, str):
+        raw_text = content
+    else:
+        raise InferenceError("invalid_json", "Missing Gemini text payload")
+    return _parse_model_json(raw_text)
 
 
 def analyse(src, *, sleep=time.sleep):
@@ -179,30 +270,51 @@ def analyse(src, *, sleep=time.sleep):
     payload = _minimal_payload(src)
     if not payload:
         return {}
-    key, model = _gemini_config()
-    url = GEMINI_ENDPOINT.format(model=model)
-    body = {
-        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-        "contents": [{"role": "user", "parts": [{"text": json.dumps(payload)}]}],
-        "generationConfig": {
+    protocol, url, key, model = _gemini_config()
+    if protocol == "openai":
+        headers = {"Authorization": f"Bearer {key}"}
+        body = {
+            "model": model,
             "temperature": 0,
-            "maxOutputTokens": 512,
-            "responseMimeType": "application/json",
-            "responseSchema": RESPONSE_SCHEMA,
-        },
-    }
+            "max_tokens": 512,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": json.dumps(payload)},
+            ],
+        }
+        parser = _parse_openai_response
+    else:
+        headers = {"x-goog-api-key": key}
+        body = {
+            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": [{"role": "user", "parts": [{"text": json.dumps(payload)}]}],
+            "generationConfig": {
+                "temperature": 0,
+                "maxOutputTokens": 512,
+                "responseMimeType": "application/json",
+                "responseSchema": RESPONSE_SCHEMA,
+            },
+        }
+        parser = _parse_gemini_response
     for attempt in range(1, GEMINI_MAX_ATTEMPTS + 1):
         try:
             with httpx.stream(
                 "POST",
                 url,
-                headers={"x-goog-api-key": key},
+                headers=headers,
                 json=body,
                 timeout=GEMINI_TIMEOUT,
                 trust_env=False,
                 follow_redirects=False,
             ) as res:
                 status = res.status_code
+                if status == 402:
+                    raise InferenceError(
+                        "payment_required",
+                        "Gemini API payment required (402)",
+                        http_status=402,
+                    )
                 if status == 429:
                     if attempt < GEMINI_MAX_ATTEMPTS:
                         sleep(_retry_delay(attempt, res.headers.get("retry-after")))
@@ -235,7 +347,7 @@ def analyse(src, *, sleep=time.sleep):
                             "response_too_large",
                             "Gemini response exceeded maximum size",
                         )
-            return _parse_gemini_response(buf)
+            return parser(buf)
         except InferenceError:
             raise
         except httpx.TimeoutException as exc:
