@@ -8,7 +8,7 @@ import { useWlNavigate } from '../state/nav';
 import { CrateDigger } from '../components/CrateDigger';
 import { ResumeCard } from '../components/ResumeCard';
 import { NotificationsSheet } from '../components/NotificationsSheet';
-import { IconBell, IconFwd, IconSearch } from '../components/icons';
+import { IconBell, IconSearch } from '../components/icons';
 import { useWlNotifications } from '../lib/wlNotifications';
 import apeSeal from '../assets/ape-seal.png';
 
@@ -47,7 +47,6 @@ export function DigScreen() {
   const sets = useWlSets();
   const known = useKnownFestivalNames();
   const recentState = useWlLibraryStatus(s => s.recent);
-  const festivals = usePlayerStore(s => s.festivals);
   const artists = usePlayerStore(s => s.artists);
   const currentSet = usePlayerStore(s => s.currentSet);
   const currentTime = usePlayerStore(s => s.currentTime);
@@ -91,13 +90,6 @@ export function DigScreen() {
     setCrate('random', 0, surprisePick(sets, front?.id) ?? front?.id);
   };
   const openSet = (s: WlSet) => go(`/dig/set/${encodeURIComponent(s.id)}`);
-  // A spotlight may only point at a crate that actually holds sets. `/api/festivals` has no
-  // live route, so the festival list falls back to seeded names; leading with festivals[0]
-  // advertised an empty crate (Awakenings) to real accounts.
-  const spotlight = useMemo(
-    () => festivals.find(f => (bins.find(([name]) => name === f.name)?.[1] ?? 0) > 0) ?? null,
-    [festivals, bins]
-  );
   // The shell holds exactly one deck, so a rendered resume card is one set in progress.
   // Keep the count derived (and pluralised) instead of hardcoding the sentence.
   const inProgressCount = resume ? 1 : 0;
@@ -160,23 +152,6 @@ export function DigScreen() {
             onIndexChange={setCrateIndex} onOpen={openSet} />
         )}
       </section>
-
-      {spotlight && (
-        <button type="button" className="spot" onClick={() => pickCrate(spotlight.name)} aria-label={`Festival spotlight: ${spotlight.name}. Show its crate`}>
-          <div className="in">
-            <div className="k">FESTIVAL SPOTLIGHT</div>
-            <div className="h">{spotlight.name}</div>
-            <div className="s">{[spotlight.date, spotlight.description].filter(Boolean).join(' · ') || 'Festival crate'} · dig in →</div>
-          </div>
-          <div className="sticker" aria-hidden="true">DIG<br />THE<br />CRATE</div>
-        </button>
-      )}
-
-      <button type="button" className="bigcat" onClick={() => go('/catalogue')}>
-        <div className="n">{sets.length}</div>
-        <div className="tx">recent sets loaded<small>Search, filter, sort and load more sets in the catalogue.</small></div>
-        <div className="arr" aria-hidden="true"><IconFwd /></div>
-      </button>
 
       <section aria-labelledby="h-bins">
         <div className="h-sec"><h2 id="h-bins">Festival crates</h2></div>
