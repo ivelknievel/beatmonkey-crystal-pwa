@@ -18,7 +18,7 @@ test('shell: sign in, four working tabs, Dig content, no service worker, no prod
   const festivalRow = page.getByRole('region', { name: 'Festival crates' });
   await expect(festivalRow.getByRole('button').last()).toHaveAccessibleName(`Unsorted ${fullUnsorted} SETS`);
   await expect(page.getByRole('heading', { name: 'Festival crates' })).toBeVisible();
-  if ((page.viewportSize()?.width ?? 0) <= 400) {
+  {
     const isBeyondStartView = await festivalRow.getByRole('button').last().evaluate(bin => {
       const rail = bin.parentElement!;
       return rail.scrollLeft === 0 && bin.getBoundingClientRect().left >= rail.getBoundingClientRect().right;

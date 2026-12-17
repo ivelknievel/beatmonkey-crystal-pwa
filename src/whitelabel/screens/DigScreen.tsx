@@ -174,7 +174,7 @@ export function DigScreen() {
           {library.phase === 'partial' && <small className="kicker">Partial library</small>}
           {library.phase === 'error' && <button className="lnk" type="button" onClick={library.retry}>Retry library</button>}
         </div>
-        <div className="hscroll">
+        <div className="hscroll festival-rail">
           {crates.map(({ key, label, logoName, sets: matches }) => (
             <button type="button" className="bin" key={key} aria-pressed={crate.name === key} onClick={() => pickCrate(key)}>
               <div className="front">
@@ -184,7 +184,7 @@ export function DigScreen() {
               <div className="t">{label}</div><div className="n">{matches.length} {matches.length === 1 ? 'SET' : 'SETS'}</div>
             </button>
           ))}
-          <button type="button" className="bin" aria-pressed={crate.name === 'loose'} onClick={() => pickCrate('loose')}>
+          <button type="button" className="bin bin-loose" style={{ '--festival-span': `${crates.length * 144}px` } as React.CSSProperties} aria-pressed={crate.name === 'loose'} onClick={() => pickCrate('loose')}>
             <div className="front front-loose" aria-hidden="true"><div className="logo-fest hand">misc<br />?</div></div>
             <div className="t">Unsorted</div><div className="n">{unsorted.length} SETS</div>
           </button>
