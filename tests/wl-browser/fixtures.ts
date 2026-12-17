@@ -89,7 +89,7 @@ function silentWav(seconds: number) {
   data.writeUInt16LE(8, 34); data.write('data', 36); data.writeUInt32LE(bytes, 40);
   return data;
 }
-function toneWav(seconds: number) {
+function toneWav(seconds: number, percussive = false) {
   const rate = 8000, bytes = seconds * rate; // 8-bit unsigned mono PCM
   const data = Buffer.alloc(44 + bytes);
   data.write('RIFF', 0); data.writeUInt32LE(36 + bytes, 4); data.write('WAVEfmt ', 8);
@@ -99,7 +99,7 @@ function toneWav(seconds: number) {
   for (let i = 0; i < bytes; i++) {
     const t = i / rate;
     // Audible multi-band synthetic groove (bass + mid + treble) so analyser RMS and Butterchurn beat/wave buffers respond strongly.
-    const beat = 0.65 + 0.35 * Math.sin(2 * Math.PI * 2.06 * t);
+    const beat = percussive ? (t % 0.5 < 0.12 ? 0.95 : 0.13) : 0.65 + 0.35 * Math.sin(2 * Math.PI * 2.06 * t);
     const sample = beat * (0.45 * Math.sin(2 * Math.PI * 110 * t) + 0.35 * Math.sin(2 * Math.PI * 260 * t) + 0.2 * Math.sin(2 * Math.PI * 520 * t));
     data[44 + i] = Math.max(0, Math.min(255, Math.round(128 + sample * 105)));
   }
@@ -107,6 +107,7 @@ function toneWav(seconds: number) {
 }
 const wav = silentWav(600);
 const tone = toneWav(300);
+const pulse = toneWav(60, true);
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 function fixtureArt(id: string) {
   const hue = (parseInt(id.slice(-2), 10) * 47) % 360;
@@ -144,6 +145,8 @@ export interface FixtureOptions {
   tracklist?: 'ok' | 'error';
   /** Serve audible sine-wave WAV instead of silent WAV (for real WebAudio analyser tests). */
   toneAudio?: boolean;
+  /** Sharp, regular bass onsets plus a quiet bed to verify beat-aligned rotation. */
+  pulseAudio?: boolean;
   /** Route Subsonic `/rest/*` on the same origin (`http://127.0.0.1:4185/rest`), matching deployed Go (`go.beatmonkey.online`). */
   sameOriginAudio?: boolean;
   /** Simulate HEAD 405 on `/rest/stream.view` to verify `GET Range: bytes=0-0` probe fallback. */
@@ -280,11 +283,11 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
             await route.fulfill({ status: 405, headers });
             return;
           }
-          const audioBuf = options.toneAudio ? tone : wav;
+          const audioBuf = options.pulseAudio ? pulse : options.toneAudio ? tone : wav;
           await route.fulfill({ status: 200, headers: { ...headers, 'Accept-Ranges': 'bytes', 'Content-Length': String(audioBuf.length) }, contentType: 'audio/wav', body: Buffer.alloc(0) });
           return;
         }
-        const audioBuf = options.toneAudio ? tone : wav;
+        const audioBuf = options.pulseAudio ? pulse : options.toneAudio ? tone : wav;
         const range = req.headers().range;
         if (range) {
           const m = /^bytes=(\d+)-(\d*)/.exec(range);

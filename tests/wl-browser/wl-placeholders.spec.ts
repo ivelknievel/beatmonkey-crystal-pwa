@@ -184,6 +184,18 @@ test('booth visualiser: native fullscreen keeps the same renderer, preset and au
   await expect.poll(() => viz.getByTestId('wl-viz-canvas').evaluate(el =>
     Math.abs(el.clientWidth - innerWidth) + Math.abs(el.clientHeight - innerHeight))).toBeLessThan(3);
 
+  const surface = viz.getByRole('button', { name: 'Show visualiser controls' });
+  const exit = viz.getByRole('button', { name: 'Exit fullscreen' });
+  await expect(exit).toBeHidden();
+  await expect(viz.getByTestId('wl-viz-status')).toBeHidden();
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await surface.tap();
+  else await surface.click();
+  await expect(exit).toBeVisible();
+  await expect(viz.getByTestId('wl-viz-status')).toBeVisible();
+  await expect(exit).toBeHidden({ timeout: 8000 });
+  await surface.press('Enter');
+  await expect(exit).toBeFocused();
+
   const picker = viz.getByRole('combobox', { name: 'Visualisation preset' });
   await expect(picker.locator('option')).toHaveCount(16);
   for (const [index, name] of (await picker.locator('option').allTextContents()).entries()) {
@@ -212,9 +224,38 @@ test('booth visualiser: viewport fallback works when native fullscreen is unavai
   await expect(viz).toHaveAttribute('data-screen-mode', 'viewport');
   await expect.poll(() => viz.getByTestId('wl-viz-canvas').evaluate(el =>
     Math.abs(el.clientWidth - innerWidth) + Math.abs(el.clientHeight - innerHeight))).toBeLessThan(3);
+  await expect(viz.getByRole('button', { name: 'Exit fullscreen' })).toBeHidden();
+  await viz.getByRole('button', { name: 'Show visualiser controls' }).click();
+  await expect(viz.getByRole('button', { name: 'Exit fullscreen' })).toBeVisible();
+  await viz.getByRole('button', { name: 'Hide visualiser controls' }).click();
+  await expect(viz.getByRole('button', { name: 'Exit fullscreen' })).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(viz).toHaveAttribute('data-screen-mode', 'normal');
   expect((await audioState(page)).paused).toBe(false);
+  await clean(watch, page);
+});
+
+test('booth visualiser: auto-switch waits for a bass beat and respects playback and Off', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const watch = await fixtures(context, page, { pulseAudio: true, sameOriginAudio: true });
+  await login(page);
+  const booth = await playAndOpenBooth(page);
+  await booth.getByRole('button', { name: 'Open audio visualiser' }).click();
+  const viz = booth.getByTestId('wl-booth-viz');
+  await expect(viz).toHaveAttribute('data-state', 'active', { timeout: 15_000 });
+  const interval = viz.getByRole('combobox', { name: 'Auto-switch visuals' });
+  const picker = viz.getByRole('combobox', { name: 'Visualisation preset' });
+  await expect(interval).toHaveValue('0');
+  await interval.selectOption('15');
+  await expect(picker).toHaveValue('0');
+  await expect(viz).toHaveAttribute('data-rotation-trigger', 'beat', { timeout: 24000 });
+  await expect(picker).toHaveValue('1');
+  expect(await audioState(page)).toMatchObject({ paused: false, mediaSourceCount: 1, audioContextCount: 1 });
+  await interval.selectOption('0');
+  await viz.getByRole('button', { name: 'Next preset' }).click();
+  await expect(picker).toHaveValue('2');
+  await viz.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect.poll(async () => (await audioState(page)).paused).toBe(true);
   await clean(watch, page);
 });
 
