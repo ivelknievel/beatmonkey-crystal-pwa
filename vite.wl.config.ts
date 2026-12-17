@@ -187,6 +187,17 @@ const CURATED_BUTTERCHURN_PRESETS = [
   'martin - angel flight',
   'Eo.S. + Phat - cubetrace - v2',
   '_Geiss - Desert Rose 2',
+  'Aderrasi - Songflower (Moss Posy)',
+  'Cope - The Neverending Explosion of Red Liquid Fire',
+  'Eo.S. + Zylot - skylight (Stained Glass Majesty mix)',
+  'Flexi - alien fish pond',
+  'Flexi + Martin - astral projection',
+  'Geiss - Spiral Artifact',
+  'martin - frosty caves 2',
+  'Martin - liquid arrows',
+  'Rovastar + Loadus + Geiss - FractalDrop (Triple Mix)',
+  'Zylot - Star Ornament',
+  'Zylot - Paint Spill (Music Reactive Paint Mix)',
 ] as const;
 
 /**
@@ -222,10 +233,9 @@ function wlButterchurnPresets(): Plugin {
         getPresets: () => Record<string, Record<string, any>>;
       };
       const all = pack.getPresets();
-      const names = CURATED_BUTTERCHURN_PRESETS.filter(n => n in all);
-      if (names.length === 0) {
-        throw new Error('wl-butterchurn-presets: none of the curated presets were found in butterchurn-presets');
-      }
+      const names = CURATED_BUTTERCHURN_PRESETS;
+      const missing = names.filter(name => !(name in all));
+      if (missing.length) throw new Error(`Missing Butterchurn presets: ${missing.join(', ')}`);
 
       const entries = names.map((name) => {
         const p = all[name];

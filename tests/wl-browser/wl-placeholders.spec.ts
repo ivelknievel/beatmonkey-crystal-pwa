@@ -171,6 +171,53 @@ test('booth Butterchurn visualiser: real audio drives presets on single AudioEng
   await clean(watch, page);
 });
 
+test('booth visualiser: native fullscreen keeps the same renderer, preset and audio', async ({ page, context }) => {
+  const watch = await fixtures(context, page, { toneAudio: true, sameOriginAudio: true });
+  await login(page);
+  const booth = await playAndOpenBooth(page);
+  await booth.getByRole('button', { name: 'Open audio visualiser' }).click();
+  const viz = booth.getByTestId('wl-booth-viz');
+  await expect(viz).toHaveAttribute('data-state', 'active', { timeout: 15_000 });
+  await viz.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+  await expect(viz).toHaveAttribute('data-screen-mode', 'native');
+  expect(await viz.evaluate(el => document.fullscreenElement === el)).toBe(true);
+  await expect.poll(() => viz.getByTestId('wl-viz-canvas').evaluate(el =>
+    Math.abs(el.clientWidth - innerWidth) + Math.abs(el.clientHeight - innerHeight))).toBeLessThan(3);
+
+  const picker = viz.getByRole('combobox', { name: 'Visualisation preset' });
+  await expect(picker.locator('option')).toHaveCount(16);
+  for (const [index, name] of (await picker.locator('option').allTextContents()).entries()) {
+    await picker.selectOption(String(index));
+    await expect(viz).toHaveAttribute('data-preset', name);
+    const frames = (await readVizTelemetry(viz)).frames;
+    await expect.poll(async () => (await readVizTelemetry(viz)).frames).toBeGreaterThan(frames);
+  }
+
+  await viz.getByRole('button', { name: 'Exit fullscreen' }).click();
+  await expect(viz).toHaveAttribute('data-screen-mode', 'normal');
+  await expect(viz).toHaveAttribute('data-preset', 'Zylot - Paint Spill (Music Reactive Paint Mix)');
+  expect(await audioState(page)).toMatchObject({ paused: false, mediaSourceCount: 1, newFunctionCount: 0 });
+  await clean(watch, page);
+});
+
+test('booth visualiser: viewport fallback works when native fullscreen is unavailable', async ({ page, context }) => {
+  await page.addInitScript(() => Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false }));
+  const watch = await fixtures(context, page, { toneAudio: true, sameOriginAudio: true });
+  await login(page);
+  const booth = await playAndOpenBooth(page);
+  await booth.getByRole('button', { name: 'Open audio visualiser' }).click();
+  const viz = booth.getByTestId('wl-booth-viz');
+  await expect(viz).toHaveAttribute('data-state', 'active', { timeout: 15_000 });
+  await viz.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+  await expect(viz).toHaveAttribute('data-screen-mode', 'viewport');
+  await expect.poll(() => viz.getByTestId('wl-viz-canvas').evaluate(el =>
+    Math.abs(el.clientWidth - innerWidth) + Math.abs(el.clientHeight - innerHeight))).toBeLessThan(3);
+  await page.keyboard.press('Escape');
+  await expect(viz).toHaveAttribute('data-screen-mode', 'normal');
+  expect((await audioState(page)).paused).toBe(false);
+  await clean(watch, page);
+});
+
 test('booth visualiser: HEAD 405 probe falls back to GET Range bytes=0-0 and activates Butterchurn', async ({ page, context }) => {
   const watch = await fixtures(context, page, {
     toneAudio: true,
