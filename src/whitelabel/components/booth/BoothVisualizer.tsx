@@ -11,6 +11,7 @@ import {
   verifyAudioCorsContract,
   type VizIneligibleReason,
 } from '../../lib/visualizerSafety';
+import { AUTO_ROTATION_SECONDS, bassEnergy, createPresetRotation, parseRotationSeconds } from '../../lib/visualizerRotation';
 import { formatDeckTime } from '../../lib/wlLogic';
 import { IconBack, IconFwd, IconPause, IconPlay, IconX } from '../icons';
 
@@ -50,6 +51,8 @@ interface Props {
 }
 
 const SILENCE_GRACE_MS = 1200;
+const CHROME_IDLE_MS = 4500;
+const ROTATION_STORAGE_KEY = 'beatmonkey-viz-auto-cycle';
 
 function rendererSize(canvas: HTMLCanvasElement): [number, number] {
   const width = Math.max(1, canvas.clientWidth);
@@ -94,6 +97,10 @@ export default function BoothVisualizer({
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const fullscreenRef = useRef<HTMLButtonElement>(null);
+  const surfaceRef = useRef<HTMLButtonElement>(null);
+  const chromeTimer = useRef<number | undefined>(undefined);
+  const chromeFocusFrame = useRef<number | undefined>(undefined);
 
   const [vizState, setVizState] = useState<VizState>(() => (prefersReducedMotion() ? 'reduced-motion' : 'checking'));
   const [ineligibleReason, setIneligibleReason] = useState<VizIneligibleReason | null>(() =>
@@ -101,6 +108,11 @@ export default function BoothVisualizer({
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [screenMode, setScreenMode] = useState<'normal' | 'native' | 'viewport'>('normal');
+  const [chromeVisible, setChromeVisible] = useState(false);
+  const [rotationSeconds, setRotationSeconds] = useState(() => {
+    try { return parseRotationSeconds(localStorage.getItem(ROTATION_STORAGE_KEY)); }
+    catch { return 0 as const; }
+  });
   const [visualOn, setVisualOn] = useState(true);
   const [presetIndex, setPresetIndex] = useState(0);
   const [presetNames, setPresetNames] = useState<readonly string[]>([]);
@@ -112,6 +124,11 @@ export default function BoothVisualizer({
   const presetNamesRef = useRef<readonly string[]>([]);
   const tapRef = useRef<AudioNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const beatAudioRef = useRef<{ node: AnalyserNode; spectrum: Float32Array<ArrayBuffer>; binHz: number } | null>(null);
+  const presetIndexRef = useRef(0);
+  const rotation = useRef(createPresetRotation()).current;
+  const rotationSecondsRef = useRef(rotationSeconds);
+  const lastBeatSample = useRef(-Infinity);
   const rafRef = useRef<number>(0);
   const framesRef = useRef(0);
   const rmsRef = useRef(0);
@@ -121,8 +138,19 @@ export default function BoothVisualizer({
   const visualOnRef = useRef(visualOn);
   const vizStateRef = useRef<VizState>(vizState);
 
-  useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
-  useEffect(() => { visualOnRef.current = visualOn; }, [visualOn]);
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+    if (!isPlaying) rotation.suspend();
+  }, [isPlaying, rotation]);
+  useEffect(() => {
+    visualOnRef.current = visualOn;
+    if (!visualOn) rotation.suspend();
+  }, [visualOn, rotation]);
+  useEffect(() => {
+    rotationSecondsRef.current = rotationSeconds;
+    rotation.reset();
+    try { localStorage.setItem(ROTATION_STORAGE_KEY, String(rotationSeconds)); } catch { /* Optional preference. */ }
+  }, [rotationSeconds, rotation]);
   useEffect(() => { vizStateRef.current = vizState; }, [vizState]);
 
   useEffect(() => {
@@ -141,6 +169,33 @@ export default function BoothVisualizer({
       if (document.fullscreenElement === root) void document.exitFullscreen().catch(() => undefined);
     };
   }, []);
+
+  const armChromeTimer = useCallback(() => {
+    window.clearTimeout(chromeTimer.current);
+    const hide = () => {
+      const focused = document.activeElement;
+      const root = rootRef.current;
+      // Do not hide a focused keyboard control or an open native picker.
+      if (focused && root?.contains(focused) && focused !== surfaceRef.current
+          && (focused.matches(':focus-visible') || focused.tagName === 'SELECT')) {
+        chromeTimer.current = window.setTimeout(hide, CHROME_IDLE_MS);
+        return;
+      }
+      if (focused && root?.contains(focused)) surfaceRef.current?.focus({ preventScroll: true });
+      setChromeVisible(false);
+    };
+    chromeTimer.current = window.setTimeout(hide, CHROME_IDLE_MS);
+  }, []);
+
+  useEffect(() => {
+    setChromeVisible(false);
+    if (screenMode !== 'normal') surfaceRef.current?.focus({ preventScroll: true });
+    else if (document.activeElement === document.body) fullscreenRef.current?.focus({ preventScroll: true });
+    return () => {
+      window.clearTimeout(chromeTimer.current);
+      if (chromeFocusFrame.current !== undefined) cancelAnimationFrame(chromeFocusFrame.current);
+    };
+  }, [screenMode]);
 
   const toggleFullscreen = async () => {
     const root = rootRef.current;
@@ -182,6 +237,13 @@ export default function BoothVisualizer({
     vizRef.current = null;
     tapRef.current = null;
     analyserRef.current = null;
+    const beatAudio = beatAudioRef.current;
+    beatAudioRef.current = null;
+    if (beatAudio && tap) {
+      try { tap.disconnect(beatAudio.node); } catch { /* Already detached. */ }
+    }
+    rotation.reset();
+    lastBeatSample.current = -Infinity;
     if (viz && tap) {
       try {
         viz.disconnectAudio(tap);
@@ -189,7 +251,27 @@ export default function BoothVisualizer({
         // Disconnect only the visualiser tap; source -> destination stays untouched.
       }
     }
-  }, []);
+  }, [rotation]);
+
+  const selectPreset = useCallback((nextIdx: number, blendSec = 1.2) => {
+    const names = presetNamesRef.current;
+    const viz = vizRef.current;
+    if (!viz || !names.length) return;
+    const wrapped = ((nextIdx % names.length) + names.length) % names.length;
+    const name = names[wrapped];
+    const preset = presetsRef.current[name];
+    if (!preset) return;
+    try {
+      viz.loadPreset(preset, blendSec);
+      presetIndexRef.current = wrapped;
+      setPresetIndex(wrapped);
+      rotation.reset();
+    } catch {
+      detachRenderer();
+      setErrorMessage('Could not load visualiser preset. Audio playback is unaffected.');
+      setVizState('error');
+    }
+  }, [detachRenderer, rotation]);
 
   const stepFrame = useCallback(function loop() {
     rafRef.current = 0;
@@ -200,6 +282,7 @@ export default function BoothVisualizer({
 
     const ctxState = AudioEngine.getAudioContextState();
     if (ctxState === 'suspended') {
+      rotation.suspend();
       if (vizStateRef.current !== 'suspended') setVizState('suspended');
       rafRef.current = requestAnimationFrame(loop);
       return;
@@ -259,30 +342,28 @@ export default function BoothVisualizer({
       }
     }
 
+    const beatAudio = beatAudioRef.current;
+    const interval = rotationSecondsRef.current;
+    if (!interval || !isPlayingRef.current || rms <= 0.002 || document.hidden) {
+      rotation.suspend();
+    } else if (beatAudio && now - lastBeatSample.current >= 28) {
+      lastBeatSample.current = now;
+      beatAudio.node.getFloatFrequencyData(beatAudio.spectrum);
+      const trigger = rotation.sample(now, bassEnergy(beatAudio.spectrum, beatAudio.binHz), interval);
+      if (trigger) {
+        selectPreset(presetIndexRef.current + 1, trigger === 'beat' ? 0.35 : 1.2);
+        // Keep this separate from timing/state so integration tests can verify the actual trigger.
+        if (rootRef.current) rootRef.current.dataset.rotationTrigger = trigger;
+        if (!vizRef.current) return;
+      }
+    }
+
     if (framesRef.current === 1 || framesRef.current % 6 === 0) {
       setTelemetry({ rms, vizLevel, frames: framesRef.current });
     }
 
     rafRef.current = requestAnimationFrame(loop);
-  }, [detachRenderer, syncDomTelemetry]);
-
-  const selectPreset = useCallback((nextIdx: number, blendSec = 1.2) => {
-    const names = presetNamesRef.current;
-    const viz = vizRef.current;
-    if (!viz || !names.length) return;
-    const wrapped = ((nextIdx % names.length) + names.length) % names.length;
-    const name = names[wrapped];
-    const preset = presetsRef.current[name];
-    if (!preset) return;
-    try {
-      viz.loadPreset(preset, blendSec);
-      setPresetIndex(wrapped);
-    } catch {
-      detachRenderer();
-      setErrorMessage('Could not load visualiser preset. Audio playback is unaffected.');
-      setVizState('error');
-    }
-  }, [detachRenderer]);
+  }, [detachRenderer, rotation, selectPreset, syncDomTelemetry]);
 
   // Start / stop render loop when visualOn toggles without touching the audio graph.
   useEffect(() => {
@@ -421,9 +502,20 @@ export default function BoothVisualizer({
         vizRef.current = viz;
         tapRef.current = graph.tap;
         analyserRef.current = graph.analyser;
+        const beatNode = graph.context.createAnalyser();
+        beatNode.fftSize = 2048;
+        beatNode.smoothingTimeConstant = 0.18;
+        // A read-only side tap. Never route it to speakers or disconnect the playback graph.
+        graph.tap.connect(beatNode);
+        beatAudioRef.current = {
+          node: beatNode,
+          spectrum: new Float32Array(beatNode.frequencyBinCount),
+          binHz: graph.context.sampleRate / beatNode.fftSize,
+        };
         presetsRef.current = presets;
         presetNamesRef.current = names;
         setPresetNames(names);
+        presetIndexRef.current = 0;
         setPresetIndex(0);
         silentSinceRef.current = performance.now();
 
@@ -493,6 +585,8 @@ export default function BoothVisualizer({
             ? (errorMessage || 'Visualiser unavailable. Audio playback is unaffected.')
             : null;
 
+  const isFullscreen = screenMode !== 'normal';
+  const showChrome = !isFullscreen || chromeVisible || !visualOn || Boolean(noticeText);
   const statusText = (() => {
     if (!visualOn && hasActiveRenderer) return 'VISUAL OFF · AUDIO PLAYING';
     switch (vizState) {
@@ -520,6 +614,13 @@ export default function BoothVisualizer({
       ref={rootRef}
       className="viz-overlay"
       data-screen-mode={screenMode}
+      data-controls={showChrome ? 'visible' : 'hidden'}
+      onFocus={event => {
+        if (isFullscreen && event.target !== (surfaceRef.current as HTMLElement | null)) armChromeTimer();
+      }}
+      onClick={event => {
+        if (isFullscreen && event.target !== (surfaceRef.current as HTMLElement | null)) armChromeTimer();
+      }}
       onKeyDown={event => {
         if (event.key === 'Escape' && screenMode !== 'normal') {
           // Don't also close the Booth's visualiser when leaving fullscreen.
@@ -548,7 +649,7 @@ export default function BoothVisualizer({
           <div className="v">{activePreset || currentTrackLabel || `${set.artist} – ${set.title}`}</div>
         </div>
         {(hasActiveRenderer || screenMode !== 'normal') && (
-          <button type="button" className="viz-chip viz-fullscreen" onClick={() => void toggleFullscreen()}>
+          <button type="button" ref={fullscreenRef} className="viz-chip viz-fullscreen" onClick={() => void toggleFullscreen()}>
             {screenMode === 'normal' ? 'Fullscreen' : 'Exit fullscreen'}
           </button>
         )}
@@ -588,6 +689,15 @@ export default function BoothVisualizer({
             onChange={event => selectPreset(Number(event.target.value))}>
             {presetNames.map((name, index) => <option key={name} value={index}>{name}</option>)}
           </select>
+          <select className="viz-chip viz-rotation-select" aria-label="Auto-switch visuals" value={rotationSeconds}
+            title="Wait for a beat after the selected interval"
+            onChange={event => {
+              setRotationSeconds(parseRotationSeconds(event.target.value));
+              if (!event.target.matches(':focus-visible')) event.target.blur();
+            }}>
+            <option value="0">Auto: off</option>
+            {AUTO_ROTATION_SECONDS.map(seconds => <option key={seconds} value={seconds}>Auto: {seconds} s</option>)}
+          </select>
         </div>
       )}
 
@@ -599,6 +709,24 @@ export default function BoothVisualizer({
           style={{ visibility: visualOn && hasActiveRenderer ? 'visible' : 'hidden' }}
           aria-hidden="true"
         />
+        {isFullscreen && !noticeText && visualOn && (
+          <button type="button" ref={surfaceRef} className="viz-surface"
+            aria-label={showChrome ? 'Hide visualiser controls' : 'Show visualiser controls'}
+            aria-expanded={showChrome}
+            onClick={event => {
+              if (chromeVisible) {
+                window.clearTimeout(chromeTimer.current);
+                setChromeVisible(false);
+                return;
+              }
+              setChromeVisible(true);
+              armChromeTimer();
+              if (event.detail === 0) {
+                chromeFocusFrame.current = requestAnimationFrame(() => fullscreenRef.current?.focus());
+              }
+            }}
+          />
+        )}
         {noticeText && (
           <div className="viz-notice" role={vizState === 'error' ? 'alert' : 'status'} data-testid="wl-viz-notice">
             <p>{noticeText}</p>
