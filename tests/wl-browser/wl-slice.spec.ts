@@ -14,8 +14,18 @@ test('shell: sign in, four working tabs, Dig content, no service worker, no prod
   const crate = page.getByRole('group', { name: /Crate New in: sleeve 1 of 20/ });
   await expect(crate).toBeVisible();
   const fullUnsorted = UNSORTED + EXTRA_ALBUMS.filter(a => !FESTIVALS.some(f => a.name.includes(f))).length;
-  await expect(page.getByRole('button', { name: `Unsorted · ${fullUnsorted}` })).toBeVisible();
+  await expect(page.getByRole('toolbar', { name: 'Choose a crate' }).getByRole('button', { name: /Unsorted/ })).toHaveCount(0);
+  const festivalRow = page.getByRole('region', { name: 'Festival crates' });
+  await expect(festivalRow.getByRole('button').last()).toHaveAccessibleName(`Unsorted ${fullUnsorted} SETS`);
   await expect(page.getByRole('heading', { name: 'Festival crates' })).toBeVisible();
+  {
+    const isBeyondStartView = await festivalRow.getByRole('button').last().evaluate(bin => {
+      const rail = bin.parentElement!;
+      return rail.scrollLeft === 0 && bin.getBoundingClientRect().left >= rail.getBoundingClientRect().right;
+    });
+    expect(isBeyondStartView).toBe(true);
+  }
+
   await expect(page.getByRole('heading', { name: "DJ's" })).toBeVisible();
   await expect(page.getByRole('button', { name: /festival spotlight|recent sets loaded/i })).toHaveCount(0);
   await expect(page.locator('.screen-dig > section > .h-sec > h2')).toHaveText(['Dig', 'Festival crates', "DJ's"]);
@@ -99,6 +109,11 @@ test('Dig: older editions share branded crates, show artwork and keep the origin
   await expect(deck).toHaveAttribute('aria-label', /2 of 3.*EDC Mexico/);
   await deck.getByRole('button', { name: 'Next sleeve' }).click();
   await expect(deck).toHaveAttribute('aria-label', /3 of 3.*Electric Daisy Carnival Thailand/);
+  const venue = crates.getByRole('button', { name: 'Brooklyn Storehouse 2 SETS · VENUE' });
+  await venue.click();
+  const venueDeck = page.getByRole('group', { name: /Crate Brooklyn Storehouse:/ });
+  await expect(venueDeck).toHaveAttribute('aria-label', /1 of 2.*Brooklyn Storehouse/);
+  await expect(crates.getByRole('button').last()).toHaveAccessibleName(/Unsorted/);
   await page.getByRole('button', { name: 'New in', exact: true }).click();
   await expect(page.getByRole('group', { name: /Crate New in: sleeve 1 of 20/ })).toBeVisible();
   await clean(watch, page);

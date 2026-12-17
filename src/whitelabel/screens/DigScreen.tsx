@@ -48,7 +48,7 @@ function CrateMark({ name, logoName }: { name: string; logoName: string }) {
   return (
     <div className="crate-mark" aria-hidden="true">
       {state !== 'loaded' && <span className="rubber yellow">{name}</span>}
-      {state !== 'missing' && (
+      {logoName && state !== 'missing' && (
         <img className={state === 'loaded' ? 'loaded' : ''} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
           src={`${API_BASE}/api/festivals/logo/${encodeURIComponent(logoName)}`}
           onLoad={() => setState('loaded')} onError={() => setState('missing')} />
@@ -147,7 +147,7 @@ export function DigScreen() {
       <section aria-labelledby="h-dig" ref={crateRef}>
         <div className="h-sec"><h2 id="h-dig">Dig</h2><button type="button" className="lnk" onClick={() => go('/catalogue')}>whole crate →</button></div>
         <div className="crate-tabs" role="toolbar" aria-label="Choose a crate">
-          {[['new', 'New in'], ['loose', `Unsorted · ${unsorted.length}`], ['random', '🎲 Surprise me']].map(([k, l]) => (
+          {[['new', 'New in'], ['random', '🎲 Surprise me']].map(([k, l]) => (
             <button key={k} type="button" className={`chip sm ${crate.name === k ? 'on' : ''}`} aria-pressed={crate.name === k} onClick={() => chooseCrate(k)}>{l}</button>
           ))}
           {crates.slice(0, 6).map(f => (
@@ -174,20 +174,20 @@ export function DigScreen() {
           {library.phase === 'partial' && <small className="kicker">Partial library</small>}
           {library.phase === 'error' && <button className="lnk" type="button" onClick={library.retry}>Retry library</button>}
         </div>
-        <div className="hscroll">
-          <button type="button" className="bin" aria-pressed={crate.name === 'loose'} onClick={() => pickCrate('loose')}>
-            <div className="front front-loose"><div className="logo-fest hand">misc<br />?</div></div>
-            <div className="t">Unsorted</div><div className="n">{unsorted.length} SETS</div>
-          </button>
-          {crates.map(({ key, label, logoName, sets: matches }) => (
+        <div className="hscroll festival-rail">
+          {crates.map(({ key, label, logoName, kind, sets: matches }) => (
             <button type="button" className="bin" key={key} aria-pressed={crate.name === key} onClick={() => pickCrate(key)}>
               <div className="front">
                 <div className="edges" aria-hidden="true">{[0, 1, 2, 3, 4].slice(0, Math.min(5, matches.length)).map(i => <i key={i} style={{ background: ['#FF3D7F', '#2B4BFF', '#FFD23F', '#19B36B', '#FF7A1A'][Math.floor(seededUnit(key, i) * 5)], height: 16 + (i % 3) * 3 }} />)}</div>
                 <CrateMark key={logoName} name={label} logoName={logoName} />
               </div>
-              <div className="t">{label}</div><div className="n">{matches.length} {matches.length === 1 ? 'SET' : 'SETS'}</div>
+              <div className="t">{label}</div><div className="n">{matches.length} {matches.length === 1 ? 'SET' : 'SETS'}{kind === 'venue' ? ' · VENUE' : ''}</div>
             </button>
           ))}
+          <button type="button" className="bin bin-loose" style={{ '--festival-span': `${crates.length * 144}px` } as React.CSSProperties} aria-pressed={crate.name === 'loose'} onClick={() => pickCrate('loose')}>
+            <div className="front front-loose" aria-hidden="true"><div className="logo-fest hand">misc<br />?</div></div>
+            <div className="t">Unsorted</div><div className="n">{unsorted.length} SETS</div>
+          </button>
         </div>
       </section>
 
