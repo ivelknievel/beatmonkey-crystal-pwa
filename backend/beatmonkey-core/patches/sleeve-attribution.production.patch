@@ -1,0 +1,235 @@
+diff --git a/app/download_queue.py b/app/download_queue.py
+index 6026045..a81ed52 100644
+--- a/app/download_queue.py
++++ b/app/download_queue.py
+@@ -259,6 +259,9 @@ class DownloadQueue:
+             if "file_size" in result:
+                 sanitized_result["file_size"] = result["file_size"]
+
++            if final_status == "completed" and result.get("published_new") is True:
++                sanitized_result["published_new"] = True
++
+             res_json = json.dumps(sanitized_result)
+
+             conn.execute(
+diff --git a/app/main.py b/app/main.py
+index b6094d0..031ecdd 100644
+--- a/app/main.py
++++ b/app/main.py
+@@ -1114,6 +1114,26 @@ async def get_recent_albums(limit: int = 10, db: sqlite3.Connection = Depends(ge
+     return {"albums": albums}
+
+
++@app.get("/api/recording/attribution")
++def get_recording_attribution(
++    response: Response,
++    album_id: str = Query(...),
++    db: sqlite3.Connection = Depends(get_navidrome_db),
++    current_user: dict = Depends(get_current_user),
++):
++    from app.recording_source import is_library_id
++    from app.sleeve_attribution import read_added_by
++
++    response.headers["Cache-Control"] = "private, no-store"
++    if not is_library_id(album_id):
++        raise HTTPException(status_code=400, detail="Invalid album_id")
++    return {"added_by": read_added_by(
++        db, current_user.get("sub"), album_id,
++        os.getenv("QUEUE_DB_PATH", "/data/download_queue.db"),
++        os.getenv("SOUNDCLOUD_QUEUE_DB_PATH", "/data/soundcloud_queue.db"),
++    )}
++
++
+ @app.get("/api/recording/source")
+ def get_recording_source(
+     song_id: str = Query("", description="Song / Media ID"),
+diff --git a/app/sleeve_attribution.py b/app/sleeve_attribution.py
+new file mode 100644
+index 0000000..2ff8555
+--- /dev/null
++++ b/app/sleeve_attribution.py
+@@ -0,0 +1,65 @@
++"""Read-only sleeve attribution. A successful request alone is not a publication."""
++import re
++import sqlite3
++from contextlib import closing
++from pathlib import Path
++
++_YOUTUBE = re.compile(r"YouTubeImports/([A-Za-z0-9_-]{11})\.mp3")
++_SOUNDCLOUD = re.compile(r"SoundCloudImports/([A-Za-z0-9_-]{1,80})\.mp3")
++
++
++def _owners(path, youtube_db, soundcloud_db):
++    if match := _YOUTUBE.fullmatch(path):
++        filename = match[1] + ".mp3"
++        db_path = youtube_db
++        query = """
++            SELECT DISTINCT user_id FROM bm_download_queue
++             WHERE video_id = ? AND fmt = 'mp3' AND status = 'completed'
++               AND CASE WHEN json_valid(result) THEN
++                 json_extract(result, '$.filename') = ?
++                 AND json_type(result, '$.published_new') = 'true'
++               ELSE 0 END LIMIT 2
++        """
++    elif match := _SOUNDCLOUD.fullmatch(path):
++        filename = match[1] + ".mp3"
++        db_path = soundcloud_db
++        query = """
++            SELECT user_id FROM bm_soundcloud_queue
++             WHERE job_id = ? AND fmt = 'mp3' AND status = 'completed'
++               AND CASE WHEN json_valid(result) THEN
++                 json_extract(result, '$.filename') = ?
++               ELSE 0 END
++        """
++    else:
++        return []
++    try:
++        # Never create a DB or scan paths derived from a request.
++        with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
++            return [row[0] for row in db.execute(query, (match[1], filename))]
++    except sqlite3.Error:
++        return []
++
++
++def read_added_by(db, viewer_id, album_id, youtube_db, soundcloud_db):
++    if not viewer_id:
++        return None
++    # Match the requested album and this viewer's actual Navidrome memberships.
++    # Do not use shared caches or expose names for partially visible albums.
++    rows = db.execute("""
++        SELECT m.path, (u.is_admin = 1 OR EXISTS (
++            SELECT 1 FROM user_library ul WHERE ul.user_id = u.id AND ul.library_id = m.library_id
++        )) AS can_read
++        FROM media_file m JOIN user u ON u.id = ?
++        WHERE m.album_id = ? AND m.missing = 0 LIMIT 2
++    """, (viewer_id, album_id)).fetchall()
++    # Attribution is for a single recording. Don't guess for mixed releases.
++    if len(rows) != 1 or not rows[0][1]:
++        return None
++    owners = _owners(rows[0][0], youtube_db, soundcloud_db)
++    if len(owners) != 1:
++        return None
++    row = db.execute("SELECT name FROM user WHERE id = ?", (owners[0],)).fetchone()
++    name = " ".join((row[0] or "").split()) if row else ""
++    if not name or "@" in name or len(name) > 80:
++        return None
++    return name
+diff --git a/tests/test_sleeve_attribution.py b/tests/test_sleeve_attribution.py
+new file mode 100644
+index 0000000..1341098
+--- /dev/null
++++ b/tests/test_sleeve_attribution.py
+@@ -0,0 +1,96 @@
++import json
++import sqlite3
++
++from app.download_queue import DownloadQueue
++from app.sleeve_attribution import read_added_by
++from app.soundcloud_queue import SoundcloudQueue
++
++VIDEO = "Example_abc"
++
++
++def fixture(tmp_path):
++    db = sqlite3.connect(":memory:")
++    db.executescript("""
++      CREATE TABLE user(id TEXT, name TEXT, is_admin INTEGER);
++      CREATE TABLE user_library(user_id TEXT, library_id INTEGER);
++      CREATE TABLE media_file(album_id TEXT, path TEXT, library_id INTEGER, missing INTEGER);
++      INSERT INTO user VALUES ('owner', 'Demo DJ Fan', 0), ('viewer', 'Viewer', 0),
++       ('other', 'Private', 0), ('admin', 'Admin', 1);
++      INSERT INTO user_library VALUES ('viewer', 1);
++    """)
++    db.executemany("INSERT INTO media_file VALUES (?, ?, ?, 0)", [
++        ('youtube', f'YouTubeImports/{VIDEO}.mp3', 1),
++        ('soundcloud', 'SoundCloudImports/sc-source-job.mp3', 1),
++        ('local', f'OtherImports/{VIDEO}.mp3', 1),
++    ])
++    yt = tmp_path / "yt.db"
++    sc = tmp_path / "sc.db"
++    DownloadQueue(str(yt))
++    SoundcloudQueue(str(sc))
++    return db, yt, sc
++
++
++def job(db_path, owner, job_id, **result):
++    with sqlite3.connect(db_path) as c:
++        c.execute("""
++           INSERT INTO bm_download_queue (job_id,user_id,video_id,fmt,quality,status,created_at,result)
++           VALUES (?, ?, ?, 'mp3', 'best', 'completed', 10, ?)
++        """, (job_id, owner, VIDEO, json.dumps({"filename": VIDEO + ".mp3", **result})))
++
++
++def test_only_verified_first_publication_counts(tmp_path):
++    db, yt, sc = fixture(tmp_path)
++    job(yt, "other", "old-request")
++    assert read_added_by(db, "viewer", "youtube", yt, sc) is None
++    job(yt, "owner", "new-publication", published_new=True)
++    assert read_added_by(db, "viewer", "youtube", yt, sc) == "Demo DJ Fan"
++    assert read_added_by(db, "admin", "youtube", yt, sc) == "Demo DJ Fan"
++    assert read_added_by(db, "other", "youtube", yt, sc) is None
++    assert read_added_by(db, "deleted", "youtube", yt, sc) is None
++    assert read_added_by(db, "viewer", "local", yt, sc) is None
++    with sqlite3.connect(yt) as c:
++        c.execute("UPDATE bm_download_queue SET result=json_set(result, '$.published_new', json('true'))")
++    assert read_added_by(db, "viewer", "youtube", yt, sc) is None
++
++
++def test_soundcloud_requires_published_exact_job_and_safe_display_name(tmp_path):
++    db, yt, sc = fixture(tmp_path)
++    with sqlite3.connect(sc) as c:
++        c.execute("""
++            INSERT INTO bm_soundcloud_queue (job_id, user_id, track_key, url, fmt, quality, status, created_at, result)
++            VALUES ('sc-source-job','owner','track','https://soundcloud.com/demo/demo','mp3','best','staged',1,?)
++        """, (json.dumps({"filename": "sc-source-job.mp3"}),))
++        assert read_added_by(db, "viewer", "soundcloud", yt, sc) is None
++        c.execute("UPDATE bm_soundcloud_queue SET status='completed'")
++    assert read_added_by(db, "viewer", "soundcloud", yt, sc) == "Demo DJ Fan"
++    db.execute("UPDATE user SET name='private@example.com' WHERE id='owner'")
++    assert read_added_by(db, "viewer", "soundcloud", yt, sc) is None
++
++
++def test_missing_db_missing_set_and_multi_recording_fail_closed(tmp_path):
++    db, yt, sc = fixture(tmp_path)
++    job(yt, "owner", "new-publication", published_new=True)
++    absent = tmp_path / "absent.db"
++    assert read_added_by(db, "viewer", "youtube", absent, sc) is None
++    assert not absent.exists()
++    assert read_added_by(db, "viewer", "no-set", yt, sc) is None
++    db.execute("UPDATE media_file SET missing=1 WHERE album_id='youtube'")
++    assert read_added_by(db, "viewer", "youtube", yt, sc) is None
++    db.execute("UPDATE media_file SET missing=0 WHERE album_id='youtube'")
++    db.execute("UPDATE media_file SET album_id='youtube' WHERE album_id='local'")
++    assert read_added_by(db, "viewer", "youtube", yt, sc) is None
++
++
++def test_queue_receipt_distinguishes_reuse_from_publication(tmp_path):
++    db, yt, sc = fixture(tmp_path)
++    queue = DownloadQueue(str(yt))
++    queue.submit("other", VIDEO)
++    existing = queue.claim()
++    assert queue.finish(existing["job_id"], existing["lease_token"],
++                        {"ok": True, "rc": 0, "filename": VIDEO + ".mp3", "published_new": False})
++    assert read_added_by(db, "viewer", "youtube", yt, sc) is None
++    queue.submit("owner", VIDEO)
++    new = queue.claim()
++    assert queue.finish(new["job_id"], new["lease_token"],
++                        {"ok": True, "rc": 0, "filename": VIDEO + ".mp3", "published_new": True})
++    assert read_added_by(db, "viewer", "youtube", yt, sc) == "Demo DJ Fan"
+diff --git a/worker/main.py b/worker/main.py
+index e613956..23652a2 100644
+--- a/worker/main.py
++++ b/worker/main.py
+@@ -173,9 +173,11 @@ async def download(request: Request, payload: Download):
+                 tags.save(audio)
+                 try:
+                     publish(audio, target)
++                    published_new = True
+                 except FileExistsError:
+-                    pass
++                    published_new = False
+                 return {'ok': True, 'rc': 0, 'stdout': title, 'stderr': '',
++                        'published_new': published_new,
+                         'identity': identity, 'awaiting_enrichment': awaiting_enrichment,
+                         'filename': target.name, 'message': 'Download voltooid: ' + title}
+             except asyncio.TimeoutError:

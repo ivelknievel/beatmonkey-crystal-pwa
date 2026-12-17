@@ -268,6 +268,8 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .settitle .d u { text-decoration-thickness: 3px; text-underline-offset: 4px; text-decoration-color: var(--wl-pink); }
 .wl-app .settitle .e { font-size: 15px; margin-top: 6px; color: var(--wl-ink2); }
 .wl-app .settitle .e b { color: var(--wl-ink); }
+.wl-app .set-attribution { margin: 8px 18px 0; color: var(--wl-ink2); font-size: 13px; overflow-wrap: anywhere; }
+.wl-app .set-attribution b { color: var(--wl-ink); }
 .wl-app .pills { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 18px 0; }
 .wl-app .pill { font: 700 11px var(--f-mono); padding: 4px 8px; border: 1.5px solid var(--wl-ink); border-radius: 4px; }
 .wl-app .pill.fill { background: var(--wl-ink); color: var(--wl-on-ink); }

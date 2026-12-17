@@ -68,6 +68,17 @@ function errorMessageFromBody(body: unknown, fallback: string): string {
 /**
  * Looks up the YouTube source (or fallback search query) for a recording.
  */
+export async function fetchRecordingAttribution(albumId: string, signal?: AbortSignal): Promise<string | null> {
+  const params = new URLSearchParams({ album_id: albumId });
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/recording/attribution?${params.toString()}`,
+    { signal, cache: 'no-store' },
+  );
+  if (!res.ok) return null;
+  const raw = await readJsonSafe(res) as { added_by?: unknown } | null;
+  return typeof raw?.added_by === 'string' && raw.added_by.trim() ? raw.added_by.trim() : null;
+}
+
 export async function fetchRecordingSource(
   set: Pick<SetInfo, 'id' | 'songId' | 'artist' | 'title'>,
 ): Promise<RecordingSourceResponse> {
