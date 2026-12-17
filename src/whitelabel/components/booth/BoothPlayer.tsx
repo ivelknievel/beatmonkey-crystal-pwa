@@ -19,11 +19,13 @@ import { TurntablePlatter } from './TurntablePlatter';
 import { OverviewWaveform } from './OverviewWaveform';
 import {
   fetchRecordingSource,
+  reportArtist,
   reportTracklist,
   requestCastStreamToken,
   youtubeMomentUrl,
   youtubeSearchUrl,
   type ArtistCheck,
+  type ArtistReportKind,
 } from '../../lib/wlActions';
 import { CAST_MESSAGES, canCastLabel, mapCastError, resolveCastAction } from '../../lib/wlCast';
 import { BoothTracklistSheet } from './BoothTracklistSheet';
@@ -160,6 +162,14 @@ export function BoothPlayer() {
   const [jogPos, setJogPos] = useState<number | null>(null);
   const [sheet, setSheet] = useState<SheetState>('closed');
   const [menu, setMenu] = useState(false);
+  const [menuSongId, setMenuSongId] = useState<string | null>(null);
+  const [artistReportSongId, setArtistReportSongId] = useState<string | null>(null);
+  const [artistReportBusy, setArtistReportBusy] = useState(false);
+  const [artistReportError, setArtistReportError] = useState<{
+    songId: string;
+    kind: ArtistReportKind;
+    message: string;
+  } | null>(null);
   const [vizOpen, setVizOpen] = useState(false);
   const [vizKey, setVizKey] = useState(0);
   const [VizComponent, setVizComponent] = useState(() => InitialBoothVisualizer);
@@ -178,6 +188,16 @@ export function BoothPlayer() {
   useEffect(() => {
     if (!canCast()) return undefined;
     return AudioEngine.watchCastAvailability(setCastAvailable);
+  }, [currentSongId]);
+  const artistReportBusyRef = useRef(false);
+  const artistReportEpochRef = useRef(0);
+  useEffect(() => {
+    artistReportEpochRef.current += 1;
+    artistReportBusyRef.current = false;
+    setArtistReportBusy(false);
+    setMenuSongId(null);
+    setArtistReportSongId(null);
+    setArtistReportError(null);
   }, [currentSongId]);
   const rootRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -216,6 +236,13 @@ export function BoothPlayer() {
   }, [duration]);
 
   const close = useCallback(() => {
+    artistReportEpochRef.current += 1;
+    artistReportBusyRef.current = false;
+    setArtistReportBusy(false);
+    setMenu(false);
+    setMenuSongId(null);
+    setArtistReportSongId(null);
+    setArtistReportError(null);
     setVizOpen(false);
     setBioOpen(false);
     setIdentifyOpen(false);
@@ -363,6 +390,39 @@ export function BoothPlayer() {
       toast(err instanceof Error ? err.message : 'Could not send tracklist report');
     }
   };
+  const openMenu = () => {
+    const liveSongId = usePlayerStore.getState().currentSongId;
+    const validSongId = liveSongId && !liveSongId.startsWith('blob:') ? liveSongId.trim() : '';
+    setMenuSongId(validSongId || null);
+    setMenu(true);
+  };
+  const submitArtistReport = async (songId: string, kind: ArtistReportKind) => {
+    if (artistReportBusyRef.current) return;
+    const liveSongId = usePlayerStore.getState().currentSongId?.trim() ?? '';
+    if (!songId || !liveSongId || liveSongId.startsWith('blob:') || liveSongId !== songId) {
+      setArtistReportSongId(null);
+      setArtistReportError(null);
+      return;
+    }
+    const epoch = artistReportEpochRef.current;
+    artistReportBusyRef.current = true;
+    setArtistReportBusy(true);
+    try {
+      await reportArtist(songId, kind);
+      if (artistReportEpochRef.current !== epoch) return;
+      setArtistReportError(null);
+      toast('Artist report sent');
+    } catch (err) {
+      if (artistReportEpochRef.current !== epoch) return;
+      const message = err instanceof Error ? err.message : 'Could not report artist';
+      setArtistReportError({ songId, kind, message });
+    } finally {
+      if (artistReportEpochRef.current === epoch) {
+        artistReportBusyRef.current = false;
+        setArtistReportBusy(false);
+      }
+    }
+  };
   const markAsPlayed = () => {
     if (usePlayerStore.getState().isPlaying) usePlayerStore.getState().pause();
     if (duration > 0) jump(duration);
@@ -456,10 +516,23 @@ export function BoothPlayer() {
             <IconCast />
           </button>
         )}
-        <button type="button" ref={moreBtnRef} className="iconbtn" aria-label="More options" aria-haspopup="dialog" onClick={() => setMenu(true)}><IconMore /></button>
+        <button type="button" ref={moreBtnRef} className="iconbtn" aria-label="More options" aria-haspopup="dialog" onClick={openMenu}><IconMore /></button>
       </div>
       {nowTrack}
       {error && <div className="booth-error" role="alert">{error}</div>}
+      {artistReportError && (
+        <div className="booth-error" role="alert" data-testid="wl-artist-report-error">
+          <span>{artistReportError.message}</span>{' '}
+          <button
+            type="button"
+            className="btn-line"
+            disabled={artistReportBusy}
+            onClick={() => void submitArtistReport(artistReportError.songId, artistReportError.kind)}
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <TurntablePlatter duration={duration} pos={pos} isPlaying={isPlaying} spans={spans} labelBackground={label} catNo={catNo} setId={set.id} vinylColor={vinylColor(set.id)}
         readPos={readPlayhead} onJogPreview={setJogPos} onJogEnd={(t, from) => jump(t, from)}
         onSkip={d => jump(readPlayhead() + d)} onTogglePlay={togglePlay} />
@@ -518,13 +591,21 @@ export function BoothPlayer() {
         currentIndex={span ? span.index : -1} duration={duration} pos={pos} onPlayFrom={playFrom}
         onAddTracklist={() => { setSheet('closed'); setManualTracklistOpen(true); }} />
       {menu && (
-        <ActionSheet title={set.artist} subtitle={set.title} onClose={() => setMenu(false)} actions={[
+        <ActionSheet title={set.artist} subtitle={set.title} onClose={() => { setMenu(false); setMenuSongId(null); }} actions={[
           { label: 'Open set sleeve', icon: <IconList width={22} height={22} />, onSelect: openSetPage },
           { label: `Share from ${formatDeckTime(readPlayhead())}`, hint: 'Same share link format as the existing app', icon: <IconShare width={22} height={22} />, onSelect: () => void share(true) },
           { label: 'Share from the start', icon: <IconShare width={22} height={22} />, onSelect: () => void share(false) },
           { label: 'Artist biography', hint: `About ${set.artist}`, onSelect: () => setBioOpen(true) },
           { label: 'Watch on YouTube', hint: `Open at ${formatDeckTime(readPlayhead())}`, onSelect: () => void watchOnYouTube() },
           { label: 'Report tracklist', hint: 'Request a fresh tracklist search', onSelect: () => void handleReportTracklist() },
+          {
+            label: 'Report artist',
+            hint: artistReportBusy ? 'Sending report…' : 'Flag a missing or incorrect artist',
+            disabled: artistReportBusy || !menuSongId,
+            onSelect: () => {
+              if (menuSongId) setArtistReportSongId(menuSongId);
+            },
+          },
           { label: tracks.length > 0 ? 'Replace tracklist' : 'Add tracklist', hint: 'Submit a 1001Tracklists or 1001.tl link', onSelect: () => setManualTracklistOpen(true) },
           {
             label: offlineSaved ? 'Downloaded for offline' : 'Download for offline',
@@ -535,6 +616,27 @@ export function BoothPlayer() {
           { label: 'Mark as played', onSelect: markAsPlayed },
           { label: 'Start from 0:00', onSelect: () => jump(0) },
         ]} />
+      )}
+      {artistReportSongId && (
+        <ActionSheet
+          title="Report artist"
+          subtitle={`${set.artist} – ${set.title}`}
+          onClose={() => setArtistReportSongId(null)}
+          actions={[
+            {
+              label: 'Artist is missing',
+              hint: 'No artist is listed for this recording',
+              disabled: artistReportBusy,
+              onSelect: () => void submitArtistReport(artistReportSongId, 'missing'),
+            },
+            {
+              label: 'Artist is incorrect',
+              hint: 'The credited artist does not match this recording',
+              disabled: artistReportBusy,
+              onSelect: () => void submitArtistReport(artistReportSongId, 'incorrect'),
+            },
+          ]}
+        />
       )}
       {bioOpen && <ArtistBioSheet artistName={set.artist} onClose={closeBio} />}
       {identifyOpen && <IdentifySheet setId={set.id} onClose={() => setIdentifyOpen(false)} />}

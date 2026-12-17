@@ -150,6 +150,8 @@ def get_current_user(token: str = Depends(get_token_from_request)) -> dict:
 
 # Register unified session and download routers
 install_unified(app, get_current_user)
+from app.artist_reports import router as artist_report_router
+app.include_router(artist_report_router(get_current_user))
 
 def get_current_admin_user(current_user: dict = Depends(get_current_user)) -> dict:
     if not current_user.get("is_admin"):

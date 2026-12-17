@@ -1,0 +1,26 @@
+--- a/app/main.py
++++ b/app/main.py
+@@ -154,4 +154,6 @@
+ # Register unified session and download routers
+ install_unified(app, get_current_user)
++from app.artist_reports import router as artist_report_router
++app.include_router(artist_report_router(get_current_user))
+ app.include_router(create_track_moment_router(get_current_user))
+ app.include_router(create_cast_router(get_current_user))
+--- a/app/tracklist_reports.py
++++ b/app/tracklist_reports.py
+@@ -219,4 +219,4 @@
+-async def investigate(report: Dict[str, Any], main_module) -> None:
++async def investigate(report: Dict[str, Any], main_module, *, apply_candidate: bool = True) -> None:
+     """Re-run the search with an empty scratch mapping and record everything."""
+     steps = report["steps"]
+     trace = []
+@@ -329,7 +329,7 @@
+         better = bool(cand and cand["url"] and cand["url"] != cur["url"] and (
+             (cand["with_time"] >= 5 and cand["with_time"] > cur["with_time"])
+             or (cur["tracks"] == 0 and cand["tracks"] >= 5)))
+-        if better:
++        if better and apply_candidate:
+             # Proof of a better tracklist: link it automatically (no manual approval step).
+             from app.tracklist_matching import persist_mapping
+             live_map = os.path.join(main_module.STATIC_DIR, "tracklist_mapping.json")

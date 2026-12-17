@@ -38,6 +38,8 @@ export type ReportTracklistResult =
   | { ok: true; id?: string | number }
   | { ok: false; gate: ArtistCheck };
 
+export type ArtistReportKind = 'missing' | 'incorrect';
+
 export interface IdentifyResult {
   success: boolean;
   artist?: string;
@@ -122,6 +124,25 @@ export async function reportTracklist(set: ReportSetInput): Promise<ReportTrackl
   const obj = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const id = typeof obj.id === 'string' || typeof obj.id === 'number' ? obj.id : undefined;
   return { ok: true, id };
+}
+
+/**
+ * Reports a missing or incorrect artist for the currently playing song.
+ */
+export async function reportArtist(songId: string, kind: ArtistReportKind): Promise<void> {
+  const trimmedSongId = songId.trim();
+  if (!trimmedSongId) {
+    throw new Error('Could not report artist (missing song ID)');
+  }
+  const res = await authenticatedFetch('/api/artist/report', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ song_id: trimmedSongId, kind }),
+  });
+  if (!res.ok) {
+    const body = await readJsonSafe(res);
+    throw new Error(errorMessageFromBody(body, `Could not report artist (HTTP ${res.status})`));
+  }
 }
 
 /**
