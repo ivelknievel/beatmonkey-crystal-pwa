@@ -109,6 +109,11 @@ test('Dig: older editions share branded crates, show artwork and keep the origin
   await expect(deck).toHaveAttribute('aria-label', /2 of 3.*EDC Mexico/);
   await deck.getByRole('button', { name: 'Next sleeve' }).click();
   await expect(deck).toHaveAttribute('aria-label', /3 of 3.*Electric Daisy Carnival Thailand/);
+  const venue = crates.getByRole('button', { name: 'Brooklyn Storehouse 2 SETS · VENUE' });
+  await venue.click();
+  const venueDeck = page.getByRole('group', { name: /Crate Brooklyn Storehouse:/ });
+  await expect(venueDeck).toHaveAttribute('aria-label', /1 of 2.*Brooklyn Storehouse/);
+  await expect(crates.getByRole('button').last()).toHaveAccessibleName(/Unsorted/);
   await page.getByRole('button', { name: 'New in', exact: true }).click();
   await expect(page.getByRole('group', { name: /Crate New in: sleeve 1 of 20/ })).toBeVisible();
   await clean(watch, page);

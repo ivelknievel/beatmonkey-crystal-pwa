@@ -48,7 +48,7 @@ function CrateMark({ name, logoName }: { name: string; logoName: string }) {
   return (
     <div className="crate-mark" aria-hidden="true">
       {state !== 'loaded' && <span className="rubber yellow">{name}</span>}
-      {state !== 'missing' && (
+      {logoName && state !== 'missing' && (
         <img className={state === 'loaded' ? 'loaded' : ''} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
           src={`${API_BASE}/api/festivals/logo/${encodeURIComponent(logoName)}`}
           onLoad={() => setState('loaded')} onError={() => setState('missing')} />
@@ -175,13 +175,13 @@ export function DigScreen() {
           {library.phase === 'error' && <button className="lnk" type="button" onClick={library.retry}>Retry library</button>}
         </div>
         <div className="hscroll festival-rail">
-          {crates.map(({ key, label, logoName, sets: matches }) => (
+          {crates.map(({ key, label, logoName, kind, sets: matches }) => (
             <button type="button" className="bin" key={key} aria-pressed={crate.name === key} onClick={() => pickCrate(key)}>
               <div className="front">
                 <div className="edges" aria-hidden="true">{[0, 1, 2, 3, 4].slice(0, Math.min(5, matches.length)).map(i => <i key={i} style={{ background: ['#FF3D7F', '#2B4BFF', '#FFD23F', '#19B36B', '#FF7A1A'][Math.floor(seededUnit(key, i) * 5)], height: 16 + (i % 3) * 3 }} />)}</div>
                 <CrateMark key={logoName} name={label} logoName={logoName} />
               </div>
-              <div className="t">{label}</div><div className="n">{matches.length} {matches.length === 1 ? 'SET' : 'SETS'}</div>
+              <div className="t">{label}</div><div className="n">{matches.length} {matches.length === 1 ? 'SET' : 'SETS'}{kind === 'venue' ? ' · VENUE' : ''}</div>
             </button>
           ))}
           <button type="button" className="bin bin-loose" style={{ '--festival-span': `${crates.length * 144}px` } as React.CSSProperties} aria-pressed={crate.name === 'loose'} onClick={() => pickCrate('loose')}>

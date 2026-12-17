@@ -13,7 +13,7 @@ test('EDC aliases share one crate without rewriting any edition or double-counti
   const thai = set('3', 'DJ at Electric-Daisy-Carnival Thailand');
   const falseMatch = set('4', 'Redcar Road DJ Set');
   const { crates, unsorted } = groupFestivalCrates([vegas, mexico, thai, vegas, falseMatch]);
-  assert.deepEqual(crates, [{ key: 'festival:edc', label: 'EDC', logoName: 'EDC Las Vegas', sets: [vegas, mexico, thai] }]);
+  assert.deepEqual(crates, [{ key: 'festival:edc', kind: 'festival', label: 'EDC', logoName: 'EDC Las Vegas', sets: [vegas, mexico, thai] }]);
   assert.deepEqual(unsorted, [falseMatch]);
 });
 
@@ -60,4 +60,18 @@ test('groups recurring event names found in the library without grouping venue o
     assert.equal(crates[0]?.label ?? null, expected, title);
     assert.equal(unsorted.length, expected ? 0 : 1, title);
   }
+});
+
+test('groups recurring venues, preserves festival memberships and ignores one-offs or shared cities', () => {
+  const item = (id, title) => ({ id, title, festivalName: null });
+  const a = item('1', 'A at Brooklyn Storehouse for We Belong Here 2026');
+  const b = item('2', 'B live at Brooklyn Storehouse');
+  const c = item('3', 'C live in Brooklyn');
+  const d = item('4', 'D live at HÏ IBIZA');
+  const { crates, unsorted } = groupFestivalCrates([a, b, b, c, d]);
+  assert.deepEqual(crates.map(x => [x.label, x.kind, x.sets.map(y => y.id)]), [
+    ['We Belong Here', 'festival', ['1']],
+    ['Brooklyn Storehouse', 'venue', ['1', '2']],
+  ]);
+  assert.deepEqual(unsorted.map(x => x.id), ['3', '4']);
 });
