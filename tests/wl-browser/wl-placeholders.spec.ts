@@ -394,8 +394,8 @@ test('whole shelf: getAlbumList2 paging, search3 pagination beyond page 1, stale
   });
   await login(page);
 
-  // Dig screen must no longer contain the misleading paging placeholder sentence.
-  await expect(page.locator('.bigcat')).not.toContainText('Paging past the first');
+  // Dig's obsolete recent-sets card was removed; pagination belongs to Catalogue.
+  await expect(page.getByRole('button', { name: /recent sets loaded/i })).toHaveCount(0);
 
   await tab(page, 'Catalogue').click();
   await expect(page.getByTestId('wl-cat-meta')).toHaveText('20 of 20 loaded');

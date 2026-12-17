@@ -152,6 +152,8 @@ export interface FixtureOptions {
   streamHeadRedirectCrossOrigin?: boolean;
   /** Control GET /api/discover/dj/:djName response mode. */
   artistBio?: 'ok' | 'empty' | 'error' | 'malformed';
+  /** Add older editions across two index pages for the festival crate browser tests. */
+  crateEditions?: boolean;
   /** Fail getAlbumList2 when offset > 0. */
   page2Error?: boolean;
   /** Fail search3 requests with 500. */
@@ -309,6 +311,16 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
           return;
         }
         const shelf = [...ALBUMS, ...EXTRA_ALBUMS];
+        if (options.crateEditions) {
+          shelf[0] = { ...ALBUMS[0], name: 'Fixture DJ 01 @ EDC Las Vegas 2026' };
+          shelf.push(
+            { ...ALBUMS[0], id: 'fx-edc-mexico', name: 'Fixture DJ 01 @ EDC Mexico 2025' },
+            { ...ALBUMS[0], id: 'fx-ultra-miami', name: 'Fixture DJ 01 @ Ultra Music Festival Miami 2025' },
+            ...Array.from({ length: 68 }, (_, i) => ({ ...ALBUMS[0], id: `fx-filler-${i}`, name: `Filler recording ${i}` })),
+            { ...ALBUMS[0], id: 'fx-edc-thailand', name: 'Fixture DJ 01 @ Electric Daisy Carnival Thailand 2025' },
+            { ...ALBUMS[0], id: 'fx-ultra-europe', name: 'Fixture DJ 01 @ Ultra Europe 2025' },
+          );
+        }
         const slice = shelf.slice(offset, offset + size).map(({ song: _s, ...a }) => a);
         await sub({ albumList2: { album: slice } });
         return;
@@ -408,7 +420,8 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
     if (url.pathname === '/api/festivals') { await json(FESTIVALS.map(name => ({ name, slug: name.toLowerCase().replace(/\s+/g, '-'), logo: '', date: '2026', description: 'Synthetic fixture festival', stages: [] }))); return; }
     if (url.pathname.startsWith('/api/festivals/logo/')) {
       const name = decodeURIComponent(url.pathname.slice('/api/festivals/logo/'.length));
-      if (FESTIVALS.some(f => f.toLowerCase() === name.toLowerCase())) {
+      if (FESTIVALS.some(f => f.toLowerCase() === name.toLowerCase())
+          || (options.crateEditions && name === 'EDC Las Vegas')) {
         await route.fulfill({ status: 200, headers, contentType: 'image/png', body: PIXEL });
       } else {
         await json({ detail: 'Festival logo not found' }, 404);

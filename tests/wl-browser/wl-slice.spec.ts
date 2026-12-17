@@ -3,7 +3,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 // White Label dev slice — browser tests against the LOCAL preview build (127.0.0.1:4185).
 // Synthetic fixtures only; the harness (fixtures.ts) fails a test on any production or
 // external traffic, /app/ request, page error, console error or service worker.
-import { fixtures, login, tab, shot, clean, skipSplash, UNSORTED } from './fixtures';
+import { fixtures, login, tab, shot, clean, skipSplash, EXTRA_ALBUMS, FESTIVALS, UNSORTED } from './fixtures';
 
 test('shell: sign in, four working tabs, Dig content, no service worker, no production traffic', async ({ page, context }, info) => {
   const watch = await fixtures(context, page);
@@ -13,7 +13,8 @@ test('shell: sign in, four working tabs, Dig content, no service worker, no prod
   await expect(page.getByRole('heading', { name: 'Dig', exact: true })).toBeVisible();
   const crate = page.getByRole('group', { name: /Crate New in: sleeve 1 of 20/ });
   await expect(crate).toBeVisible();
-  await expect(page.getByRole('button', { name: new RegExp(`Unsorted · ${UNSORTED}`) })).toBeVisible();
+  const fullUnsorted = UNSORTED + EXTRA_ALBUMS.filter(a => !FESTIVALS.some(f => a.name.includes(f))).length;
+  await expect(page.getByRole('button', { name: `Unsorted · ${fullUnsorted}` })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Festival crates' })).toBeVisible();
   await expect(page.getByRole('heading', { name: "DJ's" })).toBeVisible();
   await expect(page.getByRole('button', { name: /festival spotlight|recent sets loaded/i })).toHaveCount(0);
@@ -71,6 +72,35 @@ test('Dig: festival crates still select sleeves, and DJs still open a filtered c
   await djs.getByRole('button', { name: /^Fixture DJ 01, .*Search in catalogue/ }).click();
   await expect(page).toHaveURL(/\/wl-dev\/catalogue$/);
   await expect(page.getByRole('searchbox')).toHaveValue('Fixture DJ 01');
+  await clean(watch, page);
+});
+
+test('Dig: older editions share branded crates, show artwork and keep the original set names', async ({ page, context }) => {
+  const watch = await fixtures(context, page, {
+    crateEditions: true,
+    allowConsole: [/404.*\/api\/festivals\/logo\/Ultra%20Music%20Festival/],
+  });
+  await login(page);
+  const crates = page.getByRole('region', { name: 'Festival crates' });
+  const edc = crates.getByRole('button', { name: 'EDC 3 SETS' });
+  const ultra = crates.getByRole('button', { name: 'Ultra Music Festival 2 SETS' });
+  await expect(edc).toBeVisible();
+  expect(watch.albumListRequests.some(u => new URL(u).searchParams.get('offset') === '100')).toBe(true);
+  await expect(crates.getByRole('button', { name: /EDC Las Vegas|EDC Mexico|Carnival Thailand/ })).toHaveCount(0);
+  await edc.scrollIntoViewIfNeeded();
+  await expect(edc.locator('img.loaded')).toBeVisible();
+  await ultra.scrollIntoViewIfNeeded();
+  await expect(ultra.locator('.crate-mark img')).toHaveCount(0);
+  await expect(ultra.locator('.crate-mark .rubber')).toBeVisible();
+  await edc.click();
+  const deck = page.getByRole('group', { name: /Crate EDC:/ });
+  await expect(deck).toHaveAttribute('aria-label', /1 of 3.*EDC Las Vegas/);
+  await deck.getByRole('button', { name: 'Next sleeve' }).click();
+  await expect(deck).toHaveAttribute('aria-label', /2 of 3.*EDC Mexico/);
+  await deck.getByRole('button', { name: 'Next sleeve' }).click();
+  await expect(deck).toHaveAttribute('aria-label', /3 of 3.*Electric Daisy Carnival Thailand/);
+  await page.getByRole('button', { name: 'New in', exact: true }).click();
+  await expect(page.getByRole('group', { name: /Crate New in: sleeve 1 of 20/ })).toBeVisible();
   await clean(watch, page);
 });
 
