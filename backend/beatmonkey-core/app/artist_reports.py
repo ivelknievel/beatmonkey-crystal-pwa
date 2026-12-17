@@ -1,6 +1,7 @@
 """Opt-in report API. Worker is deliberately not started by ASGI."""
 
-import os, re, time, json, sqlite3, secrets, hashlib, shutil, tempfile, unicodedata
+import os, re, time, json, sqlite3, secrets, hashlib, shutil, tempfile
+from app.artist_evidence import evidence, proposal, sources, clean
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Literal
@@ -47,31 +48,17 @@ def valid(name):
     )
 
 
-def proposal(title, data):
-    prefix, sep, event = title.partition("|")
-    name = prefix.strip()
-    if (
-        not sep
-        or not event.strip()
-        or not valid(name)
-        or not isinstance(data, dict)
-        or data != {"artist": name}
-    ):
-        return None
-    if re.search(
-        r"ignore|instruction|system|prompt|assistant|approve|telegram|https?:|override|execute|previous|\n",
-        title,
-        re.I,
-    ):
-        return None
-    if re.search(r"tomorrowland|unknown artist|festival|live at", name, re.I):
-        return None
-    return name
-
-
 def digest(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def sync_dir(path):
+    fd = os.open(path, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 class Stale(Exception):
@@ -90,6 +77,8 @@ class Queue:
             c.execute(
                 """create table if not exists jobs(id text primary key,uid text,song text,kind text,created integer,state text,snapshot text,sha text,artist text,message integer,nonce text,updated integer,result text)"""
             )
+            if "evidence" not in {r[1] for r in c.execute("pragma table_info(jobs)")}:
+                c.execute("alter table jobs add column evidence text")
             c.execute("create index if not exists recent on jobs(song,created)")
             c.execute("create index if not exists rate on jobs(uid,created)")
 
@@ -218,12 +207,19 @@ class Queue:
         if action == "edit":
             return self.change(j, "editing")
         if action == "replace":
-            return self.change(j, "notify", artist=name, message=None, nonce=None)
+            return self.change(
+                j,
+                "notify",
+                artist=name,
+                message=None,
+                nonce=None,
+                evidence="Aangepast door eigenaar; opnieuw beoordelen.",
+            )
         if not valid(j["artist"]):
             return False
         return self.change(j, "approved")
 
-    def step(self, j, model, send, scan, research):
+    def step(self, j, model, send, scan, research, fetch=None):
         state = j["state"]
         row = json.loads(j["snapshot"])
         if (
@@ -244,19 +240,23 @@ class Queue:
             if state == "queued":
                 p = self.target(j)
                 sha = digest(p)
-                title = row["title"] or ""
-                name = (
-                    proposal(title, model(title))
-                    if 0 < len(title) <= 240
-                    and all(not unicodedata.category(x).startswith("C") for x in title)
-                    else None
-                )
+                src = sources(p, row["title"], row["path"], fetch)
+                result = evidence(src, model(src)) if src else None
+                name, proof = result or (None, "Onvoldoende of tegenstrijdig bewijs.")
                 self.change(
-                    j, "notify", sha=sha, artist=name if name != row["artist"] else None
+                    j,
+                    "notify",
+                    sha=sha,
+                    artist=name if name != row["artist"] else None,
+                    evidence=proof,
                 )
             elif state == "notify":
                 self.target(j)
-                nonce = secrets.token_hex(16)
+                nonce = j["nonce"] or secrets.token_hex(16)
+                if not j["nonce"]:
+                    if not self.change(j, "notify", nonce=nonce):
+                        return
+                    j = dict(j, nonce=nonce)
                 actions = (["approve"] if j["artist"] else []) + ["edit", "reject"]
                 text = (
                     "Artiestmelding "
@@ -264,23 +264,18 @@ class Queue:
                     + " · "
                     + j["song"]
                     + "\nTitel: "
-                    + json.dumps(str(row["title"])[:240])
+                    + json.dumps(clean(row["title"], 240) or "afgeschermd")
                     + "\nHuidig: "
-                    + json.dumps(str(row["artist"])[:120])
+                    + json.dumps(clean(row["artist"], 120) or "onbekend")
                     + "\nVoorstel: "
                     + (j["artist"] or "onzeker")
                     + "\n"
-                    + (
-                        "Bron: letterlijk vóór | in titel."
-                        if j["artist"]
-                        and j["artist"]
-                        == proposal(row["title"] or "", {"artist": j["artist"]})
-                        else "Geen bevestigd titelbewijs."
-                    )
+                    + (j["evidence"] or "Geen bewijs opgeslagen.")
                     + "\nAanpassen: klik en antwoord op dit bericht met de naam. Daarna opnieuw goedkeuren."
                 )
                 mid = send(text, [(a, a + ":" + nonce) for a in actions])
-                self.change(j, "review", message=mid, nonce=nonce)
+                if type(mid) is int and mid > 0:
+                    self.change(j, "review", message=mid, nonce=nonce)
             elif state == "approved":
                 if not self.change(j, "writing"):
                     return
@@ -319,7 +314,7 @@ class Queue:
             raise
 
     def write(self, j, p):
-        from mutagen.id3 import ID3, TPE1
+        from mutagen.id3 import ID3, TPE1, ID3NoHeaderError
 
         if not valid(j["artist"]):
             raise Stale()
@@ -332,20 +327,33 @@ class Queue:
             os.fsync(f.fileno())
         if digest(dst) != j["sha"]:
             raise Stale()
+        sync_dir(backup)
+        sync_dir(backup.parent)
         with tempfile.NamedTemporaryFile(dir=p.parent, delete=False) as t:
             tmp = Path(t.name)
         try:
             st = p.stat()
-            shutil.copy2(p, tmp)
-            os.chown(tmp, st.st_uid, st.st_gid)
-            tags = ID3(tmp, translate=False)
-            version = tags.version[1]
+            shutil.copyfile(dst, tmp)
+            try:
+                tags = ID3(tmp, translate=False)
+                version = tags.version[1]
+            except ID3NoHeaderError:
+                from mutagen.mp3 import MP3
+
+                MP3(tmp)  # validate actual audio before initializing a new header
+                tags, version = ID3(), 4
             if version not in (3, 4):
                 raise Stale()
             tags.setall("TPE1", [TPE1(encoding=1, text=[j["artist"]])])
             tags.save(tmp, v2_version=version)
+            if (tmp.stat().st_uid, tmp.stat().st_gid) != (st.st_uid, st.st_gid):
+                os.chown(tmp, st.st_uid, st.st_gid)
+            os.chmod(tmp, st.st_mode & 0o777)
+            with tmp.open("rb") as f:
+                os.fsync(f.fileno())
             if str(ID3(tmp)["TPE1"]) != j["artist"] or self.target(j) != p:
                 raise Stale()
             os.replace(tmp, p)
+            sync_dir(p.parent)
         finally:
             tmp.unlink(missing_ok=True)
