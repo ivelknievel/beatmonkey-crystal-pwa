@@ -249,6 +249,7 @@ class Queue:
                     sha=sha,
                     artist=name if name != row["artist"] else None,
                     evidence=proof,
+                    result=None,
                 )
             elif state == "notify":
                 self.target(j)
@@ -308,9 +309,13 @@ class Queue:
             self.change(
                 j, "manual" if state in ("index", "verifying", "research") else "stale"
             )
-        except Exception:
+        except Exception as exc:
             if j["state"] == "writing":
                 self.change(j, "manual")
+            elif state == "queued" and getattr(exc, "inference_status", None):
+                self.change(
+                    j, "queued", result="inference_error:" + exc.inference_status
+                )
             raise
 
     def write(self, j, p):

@@ -269,28 +269,223 @@ class Flow(unittest.TestCase):
         import httpx
         from contextlib import contextmanager
 
-        message = {"content": json.dumps({"artist": NAME})}
+        part = {
+            "text": json.dumps(
+                {
+                    "artist": NAME,
+                    "confidence": "high",
+                    "reason": "Direct B2B credit before festival name",
+                }
+            )
+        }
 
         @contextmanager
         def stream(method, url, **options):
-            self.assertEqual(url, "http://127.0.0.1:8089/v1/chat/completions")
+            self.assertEqual(
+                url,
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+            )
+            self.assertEqual(options["headers"]["x-goog-api-key"], "fixture-key")
+            self.assertNotIn("fixture-key", url)
+            self.assertFalse(options["follow_redirects"])
+            self.assertFalse(options["trust_env"])
+            self.assertEqual(options["timeout"], worker.GEMINI_TIMEOUT)
             body = options["json"]
             self.assertNotIn("tools", body)
+            self.assertNotIn("toolConfig", body)
             self.assertEqual(
-                json.loads(body["messages"][1]["content"]), {"title": TITLE}
+                body["generationConfig"]["responseMimeType"], "application/json"
+            )
+            self.assertEqual(
+                json.loads(body["contents"][0]["parts"][0]["text"]),
+                {"title": TITLE},
             )
             yield httpx.Response(
                 200,
                 request=httpx.Request(method, url),
-                json={"choices": [{"message": message}]},
+                json={
+                    "candidates": [
+                        {"finishReason": "STOP", "content": {"parts": [part]}}
+                    ]
+                },
             )
 
-        with patch.dict(os.environ, ARTIST_MODEL="fixture"), patch.object(
-            worker.httpx, "stream", stream
-        ):
-            self.assertEqual(worker.analyse(TITLE), {"artist": NAME})
-            message["tool_calls"] = ["bad"]
+        with patch.dict(
+            os.environ,
+            {
+                "ARTIST_INFERENCE": "gemini",
+                "GEMINI_API_KEY": "fixture-key",
+                "ARTIST_MODEL": "gemini-2.5-flash",
+            },
+            clear=True,
+        ), patch.object(worker.httpx, "stream", stream):
+            res = worker.analyse(TITLE)
+            self.assertEqual(res["artist"], NAME)
+            self.assertEqual(res["confidence"], "high")
+            self.assertEqual(ar.proposal(TITLE, res), NAME)
+            part["functionCall"] = {"name": "bad"}
             self.assertEqual(worker.analyse(TITLE), {})
+
+    def test_gemini_refusal_and_minimal_data(self):
+        from app import artist_worker as worker
+        from unittest.mock import patch
+        import httpx
+        from contextlib import contextmanager
+
+        responses = [
+            {"artist": "", "confidence": "low", "reason": "Festival only"},
+            {"artist": NAME, "confidence": "low", "reason": "Uncertain match"},
+        ]
+
+        @contextmanager
+        def stream(method, url, **options):
+            self.assertEqual(options["headers"]["x-goog-api-key"], "google-key")
+            yield httpx.Response(
+                200,
+                request=httpx.Request(method, url),
+                json={
+                    "candidates": [
+                        {
+                            "finishReason": "STOP",
+                            "content": {"parts": [{"text": json.dumps(responses.pop(0))}]},
+                        }
+                    ]
+                },
+            )
+
+        with patch.dict(
+            os.environ,
+            {"ARTIST_INFERENCE": "gemini", "GOOGLE_API_KEY": "google-key"},
+            clear=True,
+        ), patch.object(worker.httpx, "stream", stream):
+            self.assertEqual(worker.analyse({"title": TITLE}), {})
+            self.assertEqual(worker.analyse({"title": TITLE}), {})
+
+        self.assertIsNone(
+            ar.proposal(TITLE, {"artist": NAME, "confidence": "low", "reason": "doubt"})
+        )
+
+        with patch.dict(
+            os.environ, {"ARTIST_INFERENCE": "beelink", "GEMINI_API_KEY": "k"}, clear=True
+        ), patch.object(worker.httpx, "stream") as req:
+            with self.assertRaises(worker.InferenceError) as ctx:
+                worker.analyse({"title": TITLE})
+            self.assertEqual(ctx.exception.status, "unsupported_inference")
+            req.assert_not_called()
+
+        with patch.dict(
+            os.environ, {"ARTIST_INFERENCE": "gemini", "GEMINI_API_KEY": "k"}, clear=True
+        ), patch.object(worker.httpx, "stream") as req:
+            for bad in [
+                {"title": TITLE, "song_id": "s1"},
+                {"title": TITLE, "path": "/music/a.mp3"},
+                {"title": "user@example.com | Tomorrowland"},
+                {"title": "track.mp3 | Tomorrowland"},
+                {"title": "x" * 241},
+                {"title": TITLE, "channel": "c" * 101},
+                {
+                    "title": TITLE,
+                    "description": "\n".join(f"Artist: DJ {i}" for i in range(4)),
+                },
+                {"title": TITLE, "description": "Artist: " + "a" * 140},
+            ]:
+                self.assertEqual(worker.analyse(bad), {})
+            req.assert_not_called()
+
+    def test_gemini_timeout_429_and_invalid_json(self):
+        from app import artist_worker as worker
+        from unittest.mock import patch
+        import httpx
+        from contextlib import contextmanager
+
+        sleeps = []
+
+        @contextmanager
+        def timeout_stream(method, url, **options):
+            raise httpx.ReadTimeout("timed out")
+            yield  # pragma: no cover
+
+        with patch.dict(
+            os.environ, {"ARTIST_INFERENCE": "gemini", "GEMINI_API_KEY": "k"}, clear=True
+        ), patch.object(worker.httpx, "stream", timeout_stream):
+            with self.assertRaises(worker.InferenceError) as ctx:
+                worker.analyse({"title": TITLE}, sleep=sleeps.append)
+            self.assertEqual(ctx.exception.status, "timeout")
+            self.assertEqual(len(sleeps), worker.GEMINI_MAX_ATTEMPTS - 1)
+            self.assertTrue(all(0 < d <= worker.GEMINI_MAX_BACKOFF for d in sleeps))
+
+        # Queue keeps job in 'queued' state with clear error status on API failure
+        self.post()
+        with patch.dict(
+            os.environ, {"ARTIST_INFERENCE": "gemini", "GEMINI_API_KEY": "k"}, clear=True
+        ), patch.object(worker.httpx, "stream", timeout_stream):
+            with self.assertRaises(worker.InferenceError):
+                self.q.step(
+                    self.q.rows()[0],
+                    lambda src: worker.analyse(src, sleep=lambda _: None),
+                    None,
+                    None,
+                    None,
+                )
+        row = self.q.rows()[0]
+        self.assertEqual(row["state"], "queued")
+        self.assertEqual(row["result"], "inference_error:timeout")
+
+        # 429 rate-limited with bounded backoff
+        sleeps.clear()
+
+        @contextmanager
+        def rate_limit_stream(method, url, **options):
+            yield httpx.Response(
+                429,
+                headers={"Retry-After": "999"},
+                request=httpx.Request(method, url),
+                json={"error": {"code": 429}},
+            )
+
+        with patch.dict(
+            os.environ, {"ARTIST_INFERENCE": "gemini", "GEMINI_API_KEY": "k"}, clear=True
+        ), patch.object(worker.httpx, "stream", rate_limit_stream):
+            with self.assertRaises(worker.InferenceError) as ctx:
+                worker.analyse({"title": TITLE}, sleep=sleeps.append)
+            self.assertEqual(ctx.exception.status, "rate_limited")
+            self.assertEqual(ctx.exception.http_status, 429)
+            self.assertEqual(len(sleeps), worker.GEMINI_MAX_ATTEMPTS - 1)
+            self.assertTrue(all(0 < d <= worker.GEMINI_MAX_BACKOFF for d in sleeps))
+
+        # Invalid JSON from Gemini
+        @contextmanager
+        def bad_json_stream(method, url, **options):
+            yield httpx.Response(
+                200,
+                request=httpx.Request(method, url),
+                json={
+                    "candidates": [
+                        {
+                            "finishReason": "STOP",
+                            "content": {"parts": [{"text": "{not valid json"}]},
+                        }
+                    ]
+                },
+            )
+
+        with patch.dict(
+            os.environ, {"ARTIST_INFERENCE": "gemini", "GEMINI_API_KEY": "k"}, clear=True
+        ), patch.object(worker.httpx, "stream", bad_json_stream):
+            with self.assertRaises(worker.InferenceError) as ctx:
+                worker.analyse({"title": TITLE}, sleep=lambda _: None)
+            self.assertEqual(ctx.exception.status, "invalid_json")
+            with self.assertRaises(worker.InferenceError):
+                self.q.step(
+                    self.q.rows()[0],
+                    lambda src: worker.analyse(src, sleep=lambda _: None),
+                    None,
+                    None,
+                    None,
+                )
+        row = self.q.rows()[0]
+        self.assertEqual(row["state"], "queued")
+        self.assertEqual(row["result"], "inference_error:invalid_json")
 
     def test_telegram_destination(self):
         from app.artist_worker import Telegram

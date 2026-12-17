@@ -88,7 +88,18 @@ def evidence(src, data):
     if isinstance(src, str):
         src = {"title": src}
     title = clean(src.get("title"), 240)
-    if not title or not isinstance(data, dict) or set(data) != {"artist"}:
+    if (
+        not title
+        or not isinstance(data, dict)
+        or "artist" not in data
+        or not set(data) <= {"artist", "confidence", "reason"}
+    ):
+        return None
+    if "confidence" in data and data["confidence"] != "high":
+        return None
+    if "reason" in data and (
+        not isinstance(data["reason"], str) or not clean(data["reason"], 200)
+    ):
         return None
     if any(DANGER.search(value) for value in src.values()):
         return None
