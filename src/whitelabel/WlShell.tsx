@@ -8,6 +8,7 @@ import { WL_THEMES, paletteToCssVars } from './theme/themes';
 import { useWlUiStore } from './state/wlUiStore';
 import { stripBase } from './state/nav';
 import { useWlLibraryLoader } from './data/library';
+import { useDjListeningRecorder } from './data/djListening';
 import { TabBar } from './components/TabBar';
 import { MiniDeck } from './components/MiniDeck';
 import { BoothPlayer } from './components/booth/BoothPlayer';
@@ -189,6 +190,7 @@ export function WlShell() {
   useWlLibraryLoader(isAuthenticated);
   useDeckTracklist();
   usePlayedProgressRecorder();
+  useDjListeningRecorder(isAuthenticated && !isAuthCallback ? accountScope : null);
   useServerDeckSync(isAuthenticated && !isAuthCallback);
 
   // Durable favourite writes: only for a signed-in session, scoped to that account.
