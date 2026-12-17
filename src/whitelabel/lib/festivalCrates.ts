@@ -1,0 +1,76 @@
+type FestivalSet = { title: string; festival?: string; festivalName: string | null };
+
+const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Alias only festival brands, not cities, venues or related but separately branded events.
+const FAMILIES = [
+  { label: 'EDC', logoName: 'EDC Las Vegas', match: /(?:^| )(?:edc|edclv|edcmx|electric daisy carnival)(?: |$)/ },
+  { label: 'Tomorrowland', logoName: 'Tomorrowland', match: /(?:^| )tomorrowland(?: |$)/ },
+  { label: 'Ultra Music Festival', logoName: 'Ultra Music Festival', match: /(?:^| )(?:ultra (?:music festival|miami|europe|japan|korea|taiwan|australia|south africa|brasil|brazil|singapore|croatia|abu dhabi|hong kong)|umf)(?: |$)/ },
+  { label: 'Awakenings', logoName: 'Awakenings', match: /(?:^| )awakenings(?: |$)/ },
+  { label: 'Time Warp', logoName: 'Time Warp', match: /(?:^| )time ?warp(?: |$)/ },
+  { label: 'Dekmantel', logoName: 'Dekmantel', match: /(?:^| )dekmantel(?: |$)/ },
+  { label: 'DGTL', logoName: 'DGTL', match: /(?:^| )dgtl(?: |$)/ },
+  { label: 'Loveland', logoName: 'Loveland', match: /(?:^| )loveland(?: |$)/ },
+  { label: 'Creamfields', logoName: 'Creamfields', match: /(?:^| )creamfields(?: |$)/ },
+  { label: 'Kappa FuturFestival', logoName: 'Kappa FuturFestival', match: /(?:^| )kappa futur ?festival(?: |$)/ },
+  { label: 'Coachella', logoName: 'Coachella', match: /(?:^| )coachella(?: |$)/ },
+  { label: 'Electric Forest', logoName: 'Electric Forest', match: /(?:^| )electric forest(?: |$)/ },
+  { label: 'Burning Man', logoName: 'Burning Man', match: /(?:^| )burning man(?: |$)/ },
+  { label: 'Sónar', logoName: 'Sónar', match: /(?:^| )sonar(?: |$)/ },
+  { label: 'Mysteryland', logoName: 'Mysteryland', match: /(?:^| )mysteryland(?: |$)/ },
+  { label: 'Parookaville', logoName: 'Parookaville', match: /(?:^| )parookaville(?: |$)/ },
+  { label: 'Dreamstate', logoName: 'Dreamstate', match: /(?:^| )dreamstate(?: |$)/ },
+  { label: 'Defqon.1', logoName: 'Defqon.1', match: /(?:^| )defqon ?1(?: |$)/ },
+  { label: 'elrow', logoName: 'Elrow', match: /(?:^| )elrow(?: |$)/ },
+  { label: 'Sunburn Festival', logoName: 'Sunburn Festival', match: /(?:^| )sunburn (?:festival|goa|mumbai)(?: |$)/ },
+  { label: 'Movement', logoName: 'Movement', match: /(?:^| )movement (?:detroit|festival|electronic music festival)(?: |$)/ },
+] as const;
+
+export interface FestivalCrate<T> {
+  key: string;
+  label: string;
+  logoName: string;
+  sets: T[];
+}
+
+function classify(set: FestivalSet) {
+  const title = fold(set.title);
+  const event = set.festival?.trim() || '';
+  const eventKey = fold(event);
+  const metadata = eventKey === 'festival live' ? '' : eventKey;
+  const detected = fold(set.festivalName || '');
+  const family = FAMILIES.find(f => f.match.test(metadata))
+    ?? FAMILIES.find(f => f.match.test(title))
+    ?? FAMILIES.find(f => f.match.test(detected));
+  if (family) return family;
+  if (metadata === 'ultra' || (detected === 'ultra' && /(?:^|[@/|–—-]\s*)ultra(?:\s+20\d{2})?\s*$/i.test(set.title))) {
+    return FAMILIES[2];
+  }
+  // Recent-set adapters may put a parent album ID in `festival`.
+  // Do not turn arbitrary metadata into a crate unless discovery already recognized its name.
+  const label = (set.festivalName || '').trim();
+  return label && detected !== 'ultra' ? { label, logoName: label } : null;
+}
+
+export function groupFestivalCrates<T extends FestivalSet & { id: string }>(sets: readonly T[]) {
+  const crates = new Map<string, FestivalCrate<T>>();
+  const unsorted: T[] = [];
+  const seen = new Set<string>();
+  for (const set of sets) {
+    if (seen.has(set.id)) continue;
+    seen.add(set.id);
+    const brand = classify(set);
+    const slug = brand ? fold(brand.label).replaceAll(' ', '-') : '';
+    if (!brand || !slug) { unsorted.push(set); continue; }
+    const key = `festival:${slug}`;
+    const crate = crates.get(key);
+    if (crate) crate.sets.push(set);
+    else crates.set(key, { key, label: brand.label, logoName: brand.logoName, sets: [set] });
+  }
+  return {
+    crates: [...crates.values()].sort((a, b) => b.sets.length - a.sets.length || a.label.localeCompare(b.label)),
+    unsorted,
+  };
+}

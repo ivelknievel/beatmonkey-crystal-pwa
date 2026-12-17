@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { usePlayerStore } from '../../stores/playerStore';
-import { getRecentSets } from '../../services/discoveryApi';
+import { API_BASE, getRecentSets } from '../../services/discoveryApi';
 import { useWlLibraryStatus, useWlSets, useKnownFestivalNames, toWlSets, type WlSet } from '../data/library';
+import { useCrateLibrary } from '../data/crateLibrary';
+import { groupFestivalCrates } from '../lib/festivalCrates';
 import { extractFestivalName, isResumeEligible, seededUnit } from '../lib/wlLogic';
 import { useWlUiStore } from '../state/wlUiStore';
 import { useWlNavigate } from '../state/nav';
@@ -25,14 +27,13 @@ const seededOrder = (sets: WlSet[]) => [...sets].sort((a, b) => seededUnit(a.id,
 
 function crateList(sets: WlSet[], name: string, pick?: string): WlSet[] {
   if (name === 'new') return sets;
-  if (name === 'loose') return sets.filter(s => !s.festivalName);
   if (name === 'random') {
     // Stable seeded order, rotated so the surprise pick is the front sleeve (whole crate stays browsable).
     const ordered = seededOrder(sets);
     const i = pick === undefined ? -1 : ordered.findIndex(s => s.id === pick);
     return i > 0 ? [...ordered.slice(i), ...ordered.slice(0, i)] : ordered;
   }
-  return sets.filter(s => s.festivalName === name);
+  return [];
 }
 
 /** Uniformly random set ID that differs from `currentId`; undefined when no other set exists. */
@@ -41,6 +42,20 @@ function surprisePick(sets: WlSet[], currentId: string | undefined): string | un
   return ids.length ? ids[Math.floor(Math.random() * ids.length)] : undefined;
 }
 const CRATE_LABEL: Record<string, string> = { new: 'New in', loose: 'Unsorted', random: 'Surprise me' };
+
+function CrateMark({ name, logoName }: { name: string; logoName: string }) {
+  const [state, setState] = useState<'pending' | 'loaded' | 'missing'>('pending');
+  return (
+    <div className="crate-mark" aria-hidden="true">
+      {state !== 'loaded' && <span className="rubber yellow">{name}</span>}
+      {state !== 'missing' && (
+        <img className={state === 'loaded' ? 'loaded' : ''} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+          src={`${API_BASE}/api/festivals/logo/${encodeURIComponent(logoName)}`}
+          onLoad={() => setState('loaded')} onError={() => setState('missing')} />
+      )}
+    </div>
+  );
+}
 
 export function DigScreen() {
   const go = useWlNavigate();
@@ -62,13 +77,12 @@ export function DigScreen() {
   const [notifOpen, setNotifOpen] = useState(false);
   const { unread } = useWlNotifications();
 
-  const list = useMemo(() => crateList(sets, crate.name, crate.pick), [sets, crate.name, crate.pick]);
-  const bins = useMemo(() => {
-    const counts = new Map<string, number>();
-    sets.forEach(s => { if (s.festivalName) counts.set(s.festivalName, (counts.get(s.festivalName) || 0) + 1); });
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  }, [sets]);
-  const loose = useMemo(() => sets.filter(s => !s.festivalName).length, [sets]);
+  const library = useCrateLibrary(recentState === 'ready', sets, known);
+  const { crates, unsorted } = useMemo(() => groupFestivalCrates(library.sets), [library.sets]);
+  const selectedFestival = crates.find(f => f.key === crate.name);
+  const list = useMemo(() => crate.name === 'loose' ? unsorted
+    : selectedFestival?.sets ?? crateList(sets, crate.name, crate.pick),
+  [sets, crate.name, crate.pick, unsorted, selectedFestival]);
 
   // "On the turntable": only REAL restored/active position from the player store.
   const resume = useMemo(() => {
@@ -133,11 +147,11 @@ export function DigScreen() {
       <section aria-labelledby="h-dig" ref={crateRef}>
         <div className="h-sec"><h2 id="h-dig">Dig</h2><button type="button" className="lnk" onClick={() => go('/catalogue')}>whole crate →</button></div>
         <div className="crate-tabs" role="toolbar" aria-label="Choose a crate">
-          {[['new', 'New in'], ['loose', `Unsorted · ${loose}`], ['random', '🎲 Surprise me']].map(([k, l]) => (
+          {[['new', 'New in'], ['loose', `Unsorted · ${unsorted.length}`], ['random', '🎲 Surprise me']].map(([k, l]) => (
             <button key={k} type="button" className={`chip sm ${crate.name === k ? 'on' : ''}`} aria-pressed={crate.name === k} onClick={() => chooseCrate(k)}>{l}</button>
           ))}
-          {bins.slice(0, 6).map(([f]) => (
-            <button key={f} type="button" className={`chip sm ${crate.name === f ? 'on' : ''}`} aria-pressed={crate.name === f} onClick={() => setCrate(f, 0)}>{f}</button>
+          {crates.slice(0, 6).map(f => (
+            <button key={f.key} type="button" className={`chip sm ${crate.name === f.key ? 'on' : ''}`} aria-pressed={crate.name === f.key} onClick={() => setCrate(f.key, 0)}>{f.label}</button>
           ))}
         </div>
         {recentState === 'loading' && sets.length === 0 ? (
@@ -148,25 +162,30 @@ export function DigScreen() {
               <div><button type="button" className="btn-ink" onClick={() => void getRecentSets().catch(() => {})}>Try again</button></div></div>
           </div>
         ) : (
-          <CrateDigger key={crate.seq} sets={list} crateName={CRATE_LABEL[crate.name] ?? crate.name} index={crate.index}
+          <CrateDigger key={crate.seq} sets={list} crateName={CRATE_LABEL[crate.name] ?? selectedFestival?.label ?? crate.name} index={crate.index}
             onIndexChange={setCrateIndex} onOpen={openSet} />
         )}
       </section>
 
       <section aria-labelledby="h-bins">
-        <div className="h-sec"><h2 id="h-bins">Festival crates</h2></div>
+        <div className="h-sec">
+          <h2 id="h-bins">Festival crates</h2>
+          {library.phase === 'loading' && <small className="kicker" role="status">Checking library…</small>}
+          {library.phase === 'partial' && <small className="kicker">Partial library</small>}
+          {library.phase === 'error' && <button className="lnk" type="button" onClick={library.retry}>Retry library</button>}
+        </div>
         <div className="hscroll">
-          <button type="button" className="bin" onClick={() => pickCrate('loose')}>
+          <button type="button" className="bin" aria-pressed={crate.name === 'loose'} onClick={() => pickCrate('loose')}>
             <div className="front front-loose"><div className="logo-fest hand">misc<br />?</div></div>
-            <div className="t">Unsorted</div><div className="n">{loose} SETS</div>
+            <div className="t">Unsorted</div><div className="n">{unsorted.length} SETS</div>
           </button>
-          {bins.map(([f, n]) => (
-            <button type="button" className="bin" key={f} onClick={() => pickCrate(f)}>
+          {crates.map(({ key, label, logoName, sets: matches }) => (
+            <button type="button" className="bin" key={key} aria-pressed={crate.name === key} onClick={() => pickCrate(key)}>
               <div className="front">
-                <div className="edges" aria-hidden="true">{[0, 1, 2, 3, 4].slice(0, Math.min(5, n)).map(i => <i key={i} style={{ background: ['#FF3D7F', '#2B4BFF', '#FFD23F', '#19B36B', '#FF7A1A'][Math.floor(seededUnit(f, i) * 5)], height: 16 + (i % 3) * 3 }} />)}</div>
-                <span className="rubber yellow">{f}</span>
+                <div className="edges" aria-hidden="true">{[0, 1, 2, 3, 4].slice(0, Math.min(5, matches.length)).map(i => <i key={i} style={{ background: ['#FF3D7F', '#2B4BFF', '#FFD23F', '#19B36B', '#FF7A1A'][Math.floor(seededUnit(key, i) * 5)], height: 16 + (i % 3) * 3 }} />)}</div>
+                <CrateMark key={logoName} name={label} logoName={logoName} />
               </div>
-              <div className="t">{f}</div><div className="n">{n} SETS</div>
+              <div className="t">{label}</div><div className="n">{matches.length} {matches.length === 1 ? 'SET' : 'SETS'}</div>
             </button>
           ))}
         </div>
