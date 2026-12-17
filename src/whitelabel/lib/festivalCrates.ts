@@ -26,6 +26,15 @@ const FAMILIES = [
   { label: 'elrow', logoName: 'Elrow', match: /(?:^| )elrow(?: |$)/ },
   { label: 'Sunburn Festival', logoName: 'Sunburn Festival', match: /(?:^| )sunburn (?:festival|goa|mumbai)(?: |$)/ },
   { label: 'Movement', logoName: 'Movement', match: /(?:^| )movement (?:detroit|festival|electronic music festival)(?: |$)/ },
+  { label: 'LIEF Festival', logoName: 'LIEF Festival', match: /(?:^| )lief festival(?: |$)/ },
+  { label: 'Lollapalooza', logoName: 'Lollapalooza', match: /(?:^| )lollapalooza(?: |$)/ },
+  { label: 'Bonnaroo', logoName: 'Bonnaroo', match: /(?:^| )bonnaroo(?: |$)/ },
+  { label: 'We Belong Here', logoName: 'We Belong Here', match: /(?:^| )we belong here(?: |$)/ },
+  { label: 'Day Trip', logoName: 'Day Trip', match: /(?:^day ?trip (?:festival|los angeles|202[0-9])(?: |$)|(?:^| )(?:at |live )day ?trip (?:festival|los angeles|202[0-9])(?: |$))/ },
+  { label: 'North Sea Jazz Festival', logoName: 'North Sea Jazz Festival', match: /(?:^| )north sea jazz fest(?:ival)?(?: |$)/ },
+  { label: 'DnB Allstars 360°', logoName: 'DnB Allstars 360', match: /(?:^| )dnb allstars 360(?: |$)/ },
+  { label: 'Group Therapy 700', logoName: 'Group Therapy 700', match: /(?:^| )(?:abgt ?700|group therapy 700)(?: |$)/ },
+  { label: 'VSNZ Winter Arc', logoName: 'VSNZ Winter Arc', match: /(?:^| )vsnz winter arc(?: |$)/ },
 ] as const;
 
 export interface FestivalCrate<T> {

@@ -37,3 +37,27 @@ test('festival families group editions, but artists and similarly named concepts
   ]);
   assert.deepEqual(unsorted.map(s => s.id), ['3', '10', '11']);
 });
+
+test('groups recurring event names found in the library without grouping venue or generic titles', () => {
+  const cases = [
+    ['LIEF Festival 2026 - Main Stage', 'LIEF Festival'],
+    ['LIEF Festival 2026', 'LIEF Festival'],
+    ['SIDEPIECE LIVE @lollapalooza Perry Stage 2026', 'Lollapalooza'],
+    ['Live Bonnaroo Music and Arts Festival, 2009', 'Bonnaroo'],
+    ['Historic Virginia Key Beach Park for We Belong Here： Miami', 'We Belong Here'],
+    ['Eli Brown at the Brooklyn Army Terminal for We Belong Here: Brooklyn 2026', 'We Belong Here'],
+    ['Daytrip Los Angeles', 'Day Trip'],
+    ['SIDEPIECE b2b WESTEND LIVE @DAY TRIP 2026', 'Day Trip'],
+    ['DJs taking a day trip to London', null],
+    ['LIVE from The Concourse Project', null],
+    ['North Sea Jazz Festival 2009', 'North Sea Jazz Festival'],
+    ['Live From DnB Allstars 360°', 'DnB Allstars 360°'],
+    ['HANA | Anjunadeep Open Air: The Gorge Amphitheatre 2026 at #ABGT700', 'Group Therapy 700'],
+    ['ARGY pres. NEWORLD @ VSNZ Winter Arc 2026', 'VSNZ Winter Arc'],
+  ];
+  for (const [title, expected] of cases) {
+    const { crates, unsorted } = groupFestivalCrates([{ id: 'one', title, festivalName: null }]);
+    assert.equal(crates[0]?.label ?? null, expected, title);
+    assert.equal(unsorted.length, expected ? 0 : 1, title);
+  }
+});
