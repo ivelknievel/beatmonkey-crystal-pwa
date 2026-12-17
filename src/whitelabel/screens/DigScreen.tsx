@@ -3,6 +3,8 @@ import { usePlayerStore } from '../../stores/playerStore';
 import { API_BASE, getRecentSets } from '../../services/discoveryApi';
 import { useWlLibraryStatus, useWlSets, useKnownFestivalNames, toWlSets, type WlSet } from '../data/library';
 import { useCrateLibrary } from '../data/crateLibrary';
+import { useListenedDjs } from '../data/djListening';
+import { djKey } from '../lib/djListening';
 import { groupFestivalCrates } from '../lib/festivalCrates';
 import { extractFestivalName, isResumeEligible, seededUnit } from '../lib/wlLogic';
 import { useWlUiStore } from '../state/wlUiStore';
@@ -63,6 +65,8 @@ export function DigScreen() {
   const known = useKnownFestivalNames();
   const recentState = useWlLibraryStatus(s => s.recent);
   const artists = usePlayerStore(s => s.artists);
+  const listenedDjs = useListenedDjs();
+  const djImages = useMemo(() => new Map(artists.map(artist => [djKey(artist.name), artist.image])), [artists]);
   const currentSet = usePlayerStore(s => s.currentSet);
   const currentTime = usePlayerStore(s => s.currentTime);
   const duration = usePlayerStore(s => s.duration);
@@ -191,19 +195,26 @@ export function DigScreen() {
         </div>
       </section>
 
-      {artists.length > 0 && (
-        <section aria-labelledby="h-djs">
-          <div className="h-sec"><h2 id="h-djs">DJ's</h2></div>
+      <section aria-labelledby="h-djs">
+        <div className="h-sec"><h2 id="h-djs">DJ's</h2></div>
+        {listenedDjs.length === 0 ? (
+          <p className="note">DJs show up here once you listen to their sets on this device.</p>
+        ) : (
           <div className="hscroll">
-            {artists.slice(0, 12).map(a => (
-              <button type="button" className="djc" key={a.id} onClick={() => { setCatalogueQuery(a.name); go('/catalogue'); }} aria-label={`${a.name}, ${a.setCount} sets. Search in catalogue`}>
-                <div className="pic" style={a.image ? { backgroundImage: `url("${a.image}")` } : undefined}>{!a.image && <span>{a.name.slice(0, 2).toUpperCase()}</span>}</div>
-                <div className="nm">{a.name}</div><div className="sub">{a.setCount} SETS</div>
-              </button>
-            ))}
+            {listenedDjs.slice(0, 12).map(dj => {
+              const key = djKey(dj.name);
+              const image = djImages.get(key);
+              const minutes = Math.floor(dj.seconds / 60);
+              return (
+                <button type="button" className="djc" key={key} onClick={() => { setCatalogueQuery(dj.name); go('/catalogue'); }} aria-label={`${dj.name}. Search in catalogue`}>
+                  <div className="pic" aria-hidden="true" style={image ? { backgroundImage: `url("${image}")` } : undefined}>{!image && <span>{dj.name.slice(0, 2).toUpperCase()}</span>}</div>
+                  <div className="nm">{dj.name}</div><div className="sub">{minutes ? `${minutes} MIN` : '<1 MIN'} LISTENED</div>
+                </button>
+              );
+            })}
           </div>
-        </section>
-      )}
+        )}
+      </section>
       <div style={{ height: 20 }} />
       {notifOpen && (
         <NotificationsSheet
