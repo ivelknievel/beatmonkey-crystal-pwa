@@ -16,7 +16,7 @@ import { TrackList } from '../components/TrackList';
 import { SetRow } from '../components/SetRow';
 import { ActionSheet, type SheetAction } from '../components/ActionSheet';
 import { useFavouriteActions, useFavouriteTracks } from '../data/favourites';
-import { fetchRecordingSource, type RecordingSourceResponse } from '../lib/wlActions';
+import { fetchRecordingAttribution, fetchRecordingSource, type RecordingSourceResponse } from '../lib/wlActions';
 import { buildMoreFrom, primaryDjName } from '../lib/moreFrom';
 import { useSetExtrasStore } from '../data/setExtras';
 import {
@@ -78,6 +78,18 @@ export function SetScreen() {
   const [tracklistGeneration, setTracklistGeneration] = useState(0);
   const style = useSleeveStyle(set ?? ({ id, title: '', artist: '', coverArt: '', duration: 0, catNo: '', festivalName: null } as WlSet));
   const artworkOk = useArtworkOk(set?.coverArt);
+
+  const albumId = set?.id === id ? id : null;
+  const [attribution, setAttribution] = useState<{ albumId: string; name: string | null } | null>(null);
+  useEffect(() => {
+    if (!albumId) return;
+    const controller = new AbortController();
+    setAttribution(null);
+    void fetchRecordingAttribution(albumId, controller.signal).then(name => {
+      if (!controller.signal.aborted) setAttribution({ albumId, name });
+    }).catch(() => { /* Keep the sleeve usable when offline or unavailable. */ });
+    return () => controller.abort();
+  }, [albumId]);
 
   const [tab, setTab] = useState<SetTab>('tracklist');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -312,6 +324,9 @@ export function SetScreen() {
         <h1 className="d"><u>{set.artist}</u></h1>
         <div className="e">{festival ? <b>{festival}</b> : <span className="hand">no event</span>}{set.year ? ` · ${set.year}` : ''} · {set.title}</div>
       </div>
+      {attribution?.albumId === id && attribution.name && (
+        <p className="set-attribution" data-testid="wl-set-attribution">Added by <b>{attribution.name}</b></p>
+      )}
       <div className="pills">
         <span className="pill">{formatDuration(set.duration)}</span>
         <span className="pill">{list === null ? 'tracklist…' : list.length ? `${list.length} tracks` : 'no tracklist'}</span>

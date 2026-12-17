@@ -498,6 +498,10 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
       });
       return;
     }
+    if (url.pathname === '/api/recording/attribution') {
+      await json({ added_by: url.searchParams.get('album_id') === PLAY.id ? 'Demo DJ Fan' : null });
+      return;
+    }
     if (url.pathname === '/api/recording/source') {
       // Set page menu: a verified video for the playing album, a search query otherwise.
       const albumId = url.searchParams.get('album_id') ?? '';
