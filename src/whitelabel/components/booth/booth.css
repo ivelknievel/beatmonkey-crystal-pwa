@@ -134,10 +134,22 @@
   font: 700 10.5px var(--f-mono); letter-spacing: .6px; text-transform: uppercase;
 }
 .wl-app .booth .viz-chip.on { border-color: var(--wl-pink); color: var(--wl-pink); }
-.wl-app .booth .viz-track-label {
-  flex: 1 1 120px; min-width: 0; text-align: right; font-size: 11px; color: var(--wl-booth-ink2);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.wl-app .booth .viz-preset-select {
+  flex: 1 1 125px; width: 0; min-width: 0; color-scheme: dark; text-overflow: ellipsis;
 }
+.wl-app .booth .viz-fullscreen { min-height: 44px; flex: none; }
+.wl-app .booth .viz-overlay[data-screen-mode="viewport"] {
+  position: fixed; width: 100%; height: 100dvh;
+}
+.wl-app .booth .viz-overlay[data-screen-mode]:not([data-screen-mode="normal"]) .viz-stage {
+  position: absolute; inset: 0; margin: 0; border: 0; border-radius: 0;
+}
+.wl-app .booth .viz-overlay[data-screen-mode]:not([data-screen-mode="normal"]) > :not(.viz-stage) {
+  position: relative; z-index: 1; background: rgba(8,8,8,.82);
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+}
+.wl-app .booth .viz-overlay[data-screen-mode]:not([data-screen-mode="normal"]) .viz-status { margin-top: auto; }
 .wl-app .booth .viz-stage { flex: 1; min-height: 0; position: relative; margin: 4px 14px; border-radius: 12px; overflow: hidden; border: 1px solid var(--wl-booth-line); background: #080808; }
 .wl-app .booth .viz-canvas { width: 100%; height: 100%; display: block; }
 .wl-app .booth .viz-notice {

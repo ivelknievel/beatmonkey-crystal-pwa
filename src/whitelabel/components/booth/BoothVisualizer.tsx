@@ -51,6 +51,14 @@ interface Props {
 
 const SILENCE_GRACE_MS = 1200;
 
+function rendererSize(canvas: HTMLCanvasElement): [number, number] {
+  const width = Math.max(1, canvas.clientWidth);
+  const height = Math.max(1, canvas.clientHeight);
+  // Cap the long edge to keep the feedback textures manageable on HiDPI/4K displays.
+  const scale = Math.min(2, window.devicePixelRatio || 1, 1920 / Math.max(width, height));
+  return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
+}
+
 // UMD bundles may arrive under .default or .default.default depending on Vite/CJS interop.
 function unwrapModule<T>(mod: unknown, key: string): T {
   let cur = mod as Record<string, unknown> | undefined;
@@ -92,6 +100,7 @@ export default function BoothVisualizer({
     prefersReducedMotion() ? 'reduced-motion' : null,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [screenMode, setScreenMode] = useState<'normal' | 'native' | 'viewport'>('normal');
   const [visualOn, setVisualOn] = useState(true);
   const [presetIndex, setPresetIndex] = useState(0);
   const [presetNames, setPresetNames] = useState<readonly string[]>([]);
@@ -119,6 +128,41 @@ export default function BoothVisualizer({
   useEffect(() => {
     closeRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    const syncFullscreen = () => {
+      if (document.fullscreenElement === root) setScreenMode('native');
+      else setScreenMode(mode => mode === 'native' ? 'normal' : mode);
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      if (document.fullscreenElement === root) void document.exitFullscreen().catch(() => undefined);
+    };
+  }, []);
+
+  const toggleFullscreen = async () => {
+    const root = rootRef.current;
+    if (!root) return;
+    if (document.fullscreenElement === root) {
+      await document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    if (screenMode === 'viewport') {
+      setScreenMode('normal');
+      return;
+    }
+    if (document.fullscreenEnabled && root.requestFullscreen) {
+      try {
+        await root.requestFullscreen();
+        return;
+      } catch {
+        // Embedded browsers and some mobile browsers disallow element fullscreen.
+      }
+    }
+    if (root.isConnected) setScreenMode('viewport');
+  };
 
   const syncDomTelemetry = useCallback((frames: number, rms: number, vizLevel: number) => {
     const el = rootRef.current;
@@ -169,9 +213,7 @@ export default function BoothVisualizer({
     }
     const rms = Math.sqrt(sumSq / buf.length);
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
-    const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    const [w, h] = rendererSize(canvas);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -363,9 +405,7 @@ export default function BoothVisualizer({
         const presets = presetPack.PRESETS;
         if (!names.length) throw new Error('No Butterchurn presets available');
 
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-        const w = Math.max(300, Math.round(currentCanvas.clientWidth * dpr));
-        const h = Math.max(200, Math.round(currentCanvas.clientHeight * dpr));
+        const [w, h] = rendererSize(currentCanvas);
         currentCanvas.width = w;
         currentCanvas.height = h;
 
@@ -479,6 +519,14 @@ export default function BoothVisualizer({
     <div
       ref={rootRef}
       className="viz-overlay"
+      data-screen-mode={screenMode}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && screenMode !== 'normal') {
+          // Don't also close the Booth's visualiser when leaving fullscreen.
+          event.stopPropagation();
+          if (screenMode === 'viewport') setScreenMode('normal');
+        }
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={`Butterchurn visualiser: ${set.artist}`}
@@ -499,6 +547,11 @@ export default function BoothVisualizer({
           </div>
           <div className="v">{activePreset || currentTrackLabel || `${set.artist} – ${set.title}`}</div>
         </div>
+        {(hasActiveRenderer || screenMode !== 'normal') && (
+          <button type="button" className="viz-chip viz-fullscreen" onClick={() => void toggleFullscreen()}>
+            {screenMode === 'normal' ? 'Fullscreen' : 'Exit fullscreen'}
+          </button>
+        )}
         <button type="button" ref={closeRef} className="iconbtn" aria-label="Close visualiser" onClick={onClose}>
           <IconX />
         </button>
@@ -531,7 +584,10 @@ export default function BoothVisualizer({
           >
             {visualOn ? 'Visual off' : 'Visual on'}
           </button>
-          <span className="viz-track-label">{currentTrackLabel || `${set.artist} – ${set.title}`}</span>
+          <select className="viz-chip viz-preset-select" aria-label="Visualisation preset" value={presetIndex}
+            onChange={event => selectPreset(Number(event.target.value))}>
+            {presetNames.map((name, index) => <option key={name} value={index}>{name}</option>)}
+          </select>
         </div>
       )}
 
