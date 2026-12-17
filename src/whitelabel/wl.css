@@ -197,6 +197,10 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .bin .front .edges { position: absolute; left: 10px; right: 10px; top: 6px; height: 22px; display: flex; gap: 2px; align-items: flex-start; }
 .wl-app .bin .front .edges i { flex: 1; border-radius: 2px 2px 0 0; opacity: .95; }
 .wl-app .bin .logo-fest.hand { margin-top: 16px; color: #151311; font-size: 17px; text-align: center; line-height: 1; }
+.wl-app .bin .crate-mark { position: relative; display: grid; place-items: center; width: 100%; height: 58px; margin-top: 20px; }
+.wl-app .bin .crate-mark img { position: absolute; inset: 0; width: 100%; height: 100%; padding: 6px 10px; object-fit: contain; background: #f1ece2; border-radius: 4px; visibility: hidden; }
+.wl-app .bin .crate-mark img.loaded { visibility: visible; }
+.wl-app .bin[aria-pressed="true"] .front { outline: 2px solid var(--wl-blue); outline-offset: -2px; }
 .wl-app .bin .n { font: 700 11px var(--f-mono); color: var(--wl-ink3); margin-top: 5px; }
 .wl-app .bin .t { font-weight: 700; font-size: 13px; margin-top: 6px; }
 .wl-app .djc { flex: none; width: 96px; text-align: center; }
