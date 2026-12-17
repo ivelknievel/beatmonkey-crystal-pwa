@@ -322,6 +322,8 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
             ...Array.from({ length: 68 }, (_, i) => ({ ...ALBUMS[0], id: `fx-filler-${i}`, name: `Filler recording ${i}` })),
             { ...ALBUMS[0], id: 'fx-edc-thailand', name: 'Fixture DJ 01 @ Electric Daisy Carnival Thailand 2025' },
             { ...ALBUMS[0], id: 'fx-ultra-europe', name: 'Fixture DJ 01 @ Ultra Europe 2025' },
+            { ...ALBUMS[0], id: 'fx-brooklyn-1', name: 'Fixture DJ 01 @ Brooklyn Storehouse' },
+            { ...ALBUMS[0], id: 'fx-brooklyn-2', name: 'Fixture DJ 02 live at Brooklyn Storehouse' },
           );
         }
         const slice = shelf.slice(offset, offset + size).map(({ song: _s, ...a }) => a);

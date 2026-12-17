@@ -26,12 +26,31 @@ const FAMILIES = [
   { label: 'elrow', logoName: 'Elrow', match: /(?:^| )elrow(?: |$)/ },
   { label: 'Sunburn Festival', logoName: 'Sunburn Festival', match: /(?:^| )sunburn (?:festival|goa|mumbai)(?: |$)/ },
   { label: 'Movement', logoName: 'Movement', match: /(?:^| )movement (?:detroit|festival|electronic music festival)(?: |$)/ },
+  { label: 'LIEF Festival', logoName: 'LIEF Festival', match: /(?:^| )lief festival(?: |$)/ },
+  { label: 'Lollapalooza', logoName: 'Lollapalooza', match: /(?:^| )lollapalooza(?: |$)/ },
+  { label: 'Bonnaroo', logoName: 'Bonnaroo', match: /(?:^| )bonnaroo(?: |$)/ },
+  { label: 'We Belong Here', logoName: 'We Belong Here', match: /(?:^| )we belong here(?: |$)/ },
+  { label: 'Day Trip', logoName: 'Day Trip', match: /(?:^day ?trip (?:festival|los angeles|202[0-9])(?: |$)|(?:^| )(?:at |live )day ?trip (?:festival|los angeles|202[0-9])(?: |$))/ },
+  { label: 'North Sea Jazz Festival', logoName: 'North Sea Jazz Festival', match: /(?:^| )north sea jazz fest(?:ival)?(?: |$)/ },
+  { label: 'DnB Allstars 360°', logoName: 'DnB Allstars 360', match: /(?:^| )dnb allstars 360(?: |$)/ },
+  { label: 'Group Therapy 700', logoName: 'Group Therapy 700', match: /(?:^| )(?:abgt ?700|group therapy 700)(?: |$)/ },
+  { label: 'VSNZ Winter Arc', logoName: 'VSNZ Winter Arc', match: /(?:^| )vsnz winter arc(?: |$)/ },
+] as const;
+
+// Specific recurring venues in the catalogue. Never infer a venue from a city,
+// event promoter or stage name, and keep aliases scoped to the named place.
+const VENUES = [
+  { label: 'The Concourse Project', match: /(?:^| )the concourse project(?: |$)/ },
+  { label: 'Brooklyn Storehouse', match: /(?:^| )brooklyn storehouse(?: |$)/ },
+  { label: 'Hï Ibiza', match: /(?:^| )hi ?ibiza(?: |$)/ },
+  { label: 'Gallagher Square', match: /(?:^| )gallagher square(?: |$)/ },
 ] as const;
 
 export interface FestivalCrate<T> {
   key: string;
   label: string;
   logoName: string;
+  kind: 'festival' | 'venue';
   sets: T[];
 }
 
@@ -58,19 +77,31 @@ export function groupFestivalCrates<T extends FestivalSet & { id: string }>(sets
   const crates = new Map<string, FestivalCrate<T>>();
   const unsorted: T[] = [];
   const seen = new Set<string>();
+  const venueMatches = new Map<string, FestivalCrate<T>>();
   for (const set of sets) {
     if (seen.has(set.id)) continue;
     seen.add(set.id);
+    const venue = VENUES.find(v => v.match.test(fold(set.title)));
+    if (venue) {
+      const key = 'venue:' + fold(venue.label).replaceAll(' ', '-');
+      const crate = venueMatches.get(key);
+      if (crate) crate.sets.push(set);
+      else venueMatches.set(key, { key, kind: 'venue', label: venue.label, logoName: '', sets: [set] });
+    }
     const brand = classify(set);
     const slug = brand ? fold(brand.label).replaceAll(' ', '-') : '';
     if (!brand || !slug) { unsorted.push(set); continue; }
     const key = `festival:${slug}`;
     const crate = crates.get(key);
     if (crate) crate.sets.push(set);
-    else crates.set(key, { key, label: brand.label, logoName: brand.logoName, sets: [set] });
+    else crates.set(key, { key, kind: 'festival', label: brand.label, logoName: brand.logoName, sets: [set] });
   }
+  const order = (a: FestivalCrate<T>, b: FestivalCrate<T>) =>
+    b.sets.length - a.sets.length || a.label.localeCompare(b.label);
+  const venues = [...venueMatches.values()].filter(crate => crate.sets.length > 1).sort(order);
+  const groupedAtVenue = new Set(venues.flatMap(crate => crate.sets.map(set => set.id)));
   return {
-    crates: [...crates.values()].sort((a, b) => b.sets.length - a.sets.length || a.label.localeCompare(b.label)),
-    unsorted,
+    crates: [...[...crates.values()].sort(order), ...venues],
+    unsorted: unsorted.filter(set => !groupedAtVenue.has(set.id)),
   };
 }
