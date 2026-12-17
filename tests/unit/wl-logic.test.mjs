@@ -157,11 +157,20 @@ test('isolation: WL ships its own manifest + worker scoped to WL_BASE, never Cry
   }
 });
 
+test('isolation: only White Label opts into the primary Google layout', () => {
+  const button = read('src/components/Auth/GoogleLoginButton.tsx');
+  assert.match(button, /primary = false/, 'existing consumers must retain the default');
+  assert.doesNotMatch(read('src/components/Auth/LoginFlow.tsx'), /<GoogleLoginButton\b[^>]*\bprimary\b/);
+  assert.match(read('src/whitelabel/screens/WlLogin.tsx'), /<GoogleLoginButton\s+primary\b/);
+});
+
 test('isolation: production PWA files are unchanged versus the baseline commit', () => {
   const protectedPaths = ['public', 'scripts', 'index.html', 'vite.config.ts', 'playwright.config.ts', 'src/main.tsx', 'src/routeTree.gen.ts',
     'src/routes', 'src/pages', 'src/components', 'src/stores', 'src/services', 'src/engine', 'src/utils', 'src/styles', 'src/types', 'backend',
     // Loopback-only synthetic demo server (added in f7294a4); not part of the production PWA.
     ':(exclude)scripts/wl-demo-server.mjs',
+    // White Label opts into a primary layout; Crystal keeps the existing shared-button default.
+    ':(exclude)src/components/Auth/GoogleLoginButton.tsx',
     // BeatMonkey share links: one /listen origin, shared by the PWA and the WL build.
     ':(exclude)src/services/shareIdentity.ts', ':(exclude)src/services/subsonic.ts', ':(exclude)src/utils/shareLinks.ts', ':(exclude)src/engine/AudioEngine.ts', ':(exclude)src/services/discoveryApi.ts'];
   let base;
