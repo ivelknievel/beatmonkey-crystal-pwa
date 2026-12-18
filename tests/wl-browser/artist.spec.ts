@@ -26,7 +26,7 @@ async function openBooth(page: Page) {
   await booth(page).evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
 }
 
-test('booth: report artist sheet is adjacent to report tracklist, has no free text, and posts exact payloads', async ({ page, context }, testInfo) => {
+test('booth: report artist submenu has no free text and posts exact payloads (tracklist report lives in Tracklist submenu)', async ({ page, context }, testInfo) => {
   const watch = await fixtures(context, page);
   const requests: Array<{ method: string; body: unknown }> = [];
 
@@ -61,26 +61,29 @@ test('booth: report artist sheet is adjacent to report tracklist, has no free te
   const b = booth(page);
   await b.getByRole('button', { name: 'More options' }).click();
 
-  const menu = page.locator('.sheet[role="dialog"]');
+  const menu = page.getByTestId('wl-recording-menu');
   await expect(menu).toBeVisible();
-  const labels = await menu.locator('button.listbtn .tx').allInnerTexts();
-  const tracklistIdx = labels.findIndex(t => t.startsWith('Report tracklist'));
-  const artistIdx = labels.findIndex(t => t.startsWith('Report artist'));
-  expect(tracklistIdx, 'Report tracklist action exists').toBeGreaterThanOrEqual(0);
-  expect(Math.abs(artistIdx - tracklistIdx), 'Report artist is adjacent to Report tracklist').toBe(1);
+  await expect(menu.locator('.rec-menu-sec-h')).toHaveText(['PLAY & SHARE', 'EXPLORE', 'MANAGE', 'REPORT']);
+  await expect(menu.getByRole('button', { name: /Report tracklist/ })).toHaveCount(0);
+  await expect(menu.locator('[data-section="report"] button.listbtn')).toHaveText(['Report artist']);
 
-  await menu.getByRole('button', { name: /^Report artist/ }).click();
+  // Single tracklist re-search / report action lives inside the Tracklist submenu (no duplicate top-level row).
+  await menu.getByRole('button', { name: 'Tracklist', exact: true }).click();
+  await expect(menu.getByRole('button', { name: 'Search again / Report tracklist', exact: true })).toBeVisible();
+  await menu.getByRole('button', { name: 'Back to menu', exact: true }).click();
+
+  await menu.getByRole('button', { name: 'Report artist', exact: true }).click();
 
   const sheet = page.getByRole('dialog', { name: 'Report artist', exact: true });
   await expect(sheet).toBeVisible();
   await sheet.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
-  await expect(sheet.getByRole('button', { name: /^Artist is missing/ })).toBeVisible();
-  await expect(sheet.getByRole('button', { name: /^Artist is incorrect/ })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Artist is missing', exact: true })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Artist is incorrect', exact: true })).toBeVisible();
   await expect(sheet.locator('input, textarea')).toHaveCount(0);
 
-  await page.screenshot({ path: testInfo.outputPath('artist-report-sheet.png') });
+  await page.screenshot({ path: testInfo.outputPath('artist-report-sheet.png'), animations: 'disabled' });
 
-  await sheet.getByRole('button', { name: /^Artist is missing/ }).click();
+  await sheet.getByRole('button', { name: 'Artist is missing', exact: true }).click();
   await expect.poll(() => requests.length).toBe(1);
   expect(requests[0].method).toBe('POST');
   expect(requests[0].body).toEqual({ song_id: 'fx-song-01', kind: 'missing' });
@@ -88,10 +91,10 @@ test('booth: report artist sheet is adjacent to report tracklist, has no free te
   await expect(page.getByText('Artist report sent')).toBeVisible();
 
   await b.getByRole('button', { name: 'More options' }).click();
-  await page.locator('.sheet[role="dialog"]').getByRole('button', { name: /^Report artist/ }).click();
+  await page.getByTestId('wl-recording-menu').getByRole('button', { name: 'Report artist', exact: true }).click();
   const sheet2 = page.getByRole('dialog', { name: 'Report artist', exact: true });
   await expect(sheet2).toBeVisible();
-  await sheet2.getByRole('button', { name: /^Artist is incorrect/ }).click();
+  await sheet2.getByRole('button', { name: 'Artist is incorrect', exact: true }).click();
 
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[1].method).toBe('POST');
@@ -134,9 +137,9 @@ test('booth: report artist failure shows visible Retry, prevents double-submit, 
 
   const b = booth(page);
   await b.getByRole('button', { name: 'More options' }).click();
-  await page.locator('.sheet[role="dialog"]').getByRole('button', { name: /^Report artist/ }).click();
+  await page.getByTestId('wl-recording-menu').getByRole('button', { name: 'Report artist', exact: true }).click();
   await page.getByRole('dialog', { name: 'Report artist', exact: true })
-    .getByRole('button', { name: /^Artist is incorrect/ })
+    .getByRole('button', { name: 'Artist is incorrect', exact: true })
     .click();
 
   await expect.poll(() => requests.length).toBe(1);

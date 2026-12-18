@@ -20,38 +20,47 @@ test('set page: menu rows, lazy YouTube lookup, refile persists, wave preview', 
   await expect(page.getByTestId('wl-set-menu')).toBeVisible();
   await page.getByTestId('wl-set-menu').click();
 
-  const sheet = page.getByRole('dialog').first();
+  const sheet = page.getByTestId('wl-recording-menu');
   await expect(sheet).toBeVisible();
+  await sheet.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)));
+  await expect(sheet.getByTestId('wl-menu-heart')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /Download for offline|Remove download|Downloaded for offline/ })).toHaveCount(0);
   for (const label of [
-    /Play on YouTube|Find on YouTube/,
-    /Artist biography/,
-    /Download for offline/,
-    /Add tracklist|Replace tracklist/,
-    /Refile event/,
-    /Mark as played/,
-    /Start from 0:00/,
+    'Share entire set',
+    'Watch on YouTube',
+    'Start from beginning',
+    'Artist biography',
+    'Tracklist',
+    'Change event',
+    'Mark as played',
+    'Report artist',
   ]) {
-    await expect(sheet.getByRole('button', { name: label })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: label, exact: true })).toBeVisible();
   }
 
   // The first row must be inside the viewport: focusing a modal sheet may never scroll the
   // page under it (that bug clipped the top three actions on a real phone viewport).
-  const firstRow = sheet.getByRole('button', { name: /Play on YouTube|Find on YouTube/ });
+  const firstRow = sheet.getByRole('button', { name: 'Share entire set', exact: true });
   const box = await firstRow.boundingBox();
   const viewport = page.viewportSize();
   expect(box).not.toBeNull();
   expect(box!.y).toBeGreaterThanOrEqual(0);
   expect(box!.y + box!.height).toBeLessThanOrEqual((viewport?.height ?? 844));
 
+  // Tracklist submenu exposes Replace tracklist and the single Search again / Report tracklist action.
+  await sheet.getByRole('button', { name: 'Tracklist', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: 'Replace tracklist', exact: true })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Search again / Report tracklist', exact: true })).toBeVisible();
+
   // The YouTube lookup happens when the menu opens; the verified video becomes a pill.
   await page.keyboard.press('Escape');
   await expect(page.getByText('YOUTUBE', { exact: true })).toBeVisible();
 
-  // Refile: detected event is Awakenings for this fixture; move it to Tomorrowland.
+  // Change event (refile): detected event is Awakenings for this fixture; move it to Tomorrowland.
   await page.getByTestId('wl-set-menu').click();
-  await page.getByRole('button', { name: /Refile event/ }).click();
-  const refile = page.getByRole('dialog').first();
-  await expect(refile).toContainText('Now: Awakenings');
+  await sheet.getByRole('button', { name: 'Change event', exact: true }).click();
+  const refile = page.getByRole('dialog', { name: 'Change event', exact: true });
+  await expect(refile.getByRole('button', { name: 'Awakenings', exact: true }).locator('svg')).toHaveCount(1);
   await refile.getByRole('button', { name: 'Tomorrowland', exact: true }).click();
   await expect(page.locator('.settitle .e')).toContainText('Tomorrowland');
 
@@ -83,13 +92,13 @@ test('set page: more from… lists festival neighbours and opens them; mark as p
   // Mark as played: a local flag (the reference never writes this to the catalogue).
   await page.goto(SET_PAGE);
   await page.getByTestId('wl-set-menu').click();
-  await page.getByRole('button', { name: /^Mark as played/ }).click();
+  await page.getByTestId('wl-recording-menu').getByRole('button', { name: 'Mark as played', exact: true }).click();
   await expect(page.getByText('PLAYED', { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(page.getByText('PLAYED', { exact: true })).toBeVisible();
   await page.getByTestId('wl-set-menu').click();
-  await expect(page.getByRole('button', { name: /Marked as played/ })).toBeDisabled();
+  await expect(page.getByTestId('wl-recording-menu').getByRole('button', { name: 'Marked as played', exact: true })).toBeDisabled();
   await page.keyboard.press('Escape');
 
   await clean(watch, page);

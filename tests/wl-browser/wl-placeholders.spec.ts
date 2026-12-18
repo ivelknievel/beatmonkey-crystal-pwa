@@ -421,8 +421,10 @@ test('artist biography: read-only populated bio from /api/discover/dj/{name}, Es
   const b = await playAndOpenBooth(page);
 
   await b.getByRole('button', { name: 'More options' }).click();
-  const menu = page.getByRole('dialog', { name: PLAY.artist, exact: true });
-  await menu.getByRole('button', { name: /Artist biography/ }).click();
+  const menu = page.getByTestId('wl-recording-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveAttribute('aria-label', PLAY.artist);
+  await menu.getByRole('button', { name: 'Artist biography', exact: true }).click();
 
   const bio = b.getByTestId('wl-artist-bio');
   await expect(bio).toBeVisible();
@@ -452,7 +454,10 @@ test('artist biography: empty state and error state with retry', async ({ page, 
   const b = await playAndOpenBooth(page);
 
   await b.getByRole('button', { name: 'More options' }).click();
-  await page.getByRole('dialog', { name: PLAY.artist, exact: true }).getByRole('button', { name: /Artist biography/ }).click();
+  const menu = page.getByTestId('wl-recording-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveAttribute('aria-label', PLAY.artist);
+  await menu.getByRole('button', { name: 'Artist biography', exact: true }).click();
   await expect(b.getByTestId('wl-artist-bio-empty')).toContainText('no biography yet');
   await b.getByRole('button', { name: 'Close artist biography' }).click();
   await clean(watch, page);
@@ -467,7 +472,10 @@ test('artist biography: server error shows explicit alert and retry button', asy
   const b = await playAndOpenBooth(page);
 
   await b.getByRole('button', { name: 'More options' }).click();
-  await page.getByRole('dialog', { name: PLAY.artist, exact: true }).getByRole('button', { name: /Artist biography/ }).click();
+  const menu = page.getByTestId('wl-recording-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveAttribute('aria-label', PLAY.artist);
+  await menu.getByRole('button', { name: 'Artist biography', exact: true }).click();
   const err = b.getByTestId('wl-artist-bio-error');
   await expect(err).toContainText('biography unavailable');
   await err.getByRole('button', { name: 'Try again' }).click();

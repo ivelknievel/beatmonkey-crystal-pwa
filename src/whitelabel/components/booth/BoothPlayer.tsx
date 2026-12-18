@@ -10,11 +10,12 @@ import {
 import { extractFestivalName, formatDeckTime, isIdTrack } from '../../lib/wlLogic';
 import { vinylColor } from '../../lib/vinylColor';
 import { useKnownFestivalNames, useWlCatalogueSets } from '../../data/library';
+import { useSetExtrasStore } from '../../data/setExtras';
 import { useWlUiStore } from '../../state/wlUiStore';
 import { useWlNavigate, useWlPathname } from '../../state/nav';
 import { labelBackground, useArtworkOk } from '../Sleeve';
-import { ActionSheet } from '../ActionSheet';
-import { IconDown, IconList, IconMore, IconPause, IconPlay, IconShare, IconX } from '../icons';
+import { RecordingMenuSheet } from '../RecordingMenuSheet';
+import { IconDown, IconList, IconMore, IconPause, IconPlay, IconX } from '../icons';
 import { TurntablePlatter } from './TurntablePlatter';
 import { OverviewWaveform } from './OverviewWaveform';
 import {
@@ -162,7 +163,6 @@ export function BoothPlayer() {
   const [sheet, setSheet] = useState<SheetState>('closed');
   const [menu, setMenu] = useState(false);
   const [menuSongId, setMenuSongId] = useState<string | null>(null);
-  const [artistReportSongId, setArtistReportSongId] = useState<string | null>(null);
   const [artistReportBusy, setArtistReportBusy] = useState(false);
   const [artistReportError, setArtistReportError] = useState<{
     songId: string;
@@ -172,13 +172,15 @@ export function BoothPlayer() {
   const [vizOpen, setVizOpen] = useState(false);
   const [vizKey, setVizKey] = useState(0);
   const [VizComponent, setVizComponent] = useState(() => InitialBoothVisualizer);
-  const [bioOpen, setBioOpen] = useState(false);
+  const [bioArtist, setBioArtist] = useState<string | null>(null);
   const [identifyOpen, setIdentifyOpen] = useState(false);
   const [manualTracklistOpen, setManualTracklistOpen] = useState(false);
   const [artistGate, setArtistGate] = useState<ArtistCheck | null>(null);
-  const offlineSaved = useWlOfflineDownloads(s => (set ? s.saved.some(item => item.albumId === set.id) : false));
   const offlineTask = useWlOfflineDownloads(s => (set ? s.tasks[set.id] ?? null : null));
-  const offlineBusy = offlineTask?.status === 'downloading';
+  const extras = useSetExtrasStore(s => (set ? s.byId[set.id] : undefined));
+  const setFestivalOverride = useSetExtrasStore(s => s.setFestivalOverride);
+  const markPlayed = useSetExtrasStore(s => s.markPlayed);
+  const played = extras?.played === true;
   const [castBusy, setCastBusy] = useState(false);
   const [castAvailable, setCastAvailable] = useState<boolean | null>(null);
   const [undo, setUndo] = useState<{ t: number; key: number } | null>(null);
@@ -196,7 +198,6 @@ export function BoothPlayer() {
     artistReportBusyRef.current = false;
     setArtistReportBusy(false);
     setMenuSongId(null);
-    setArtistReportSongId(null);
     setArtistReportError(null);
   }, [currentSongId]);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -208,7 +209,7 @@ export function BoothPlayer() {
   const bioOpenRef = useRef(false);
   useEffect(() => { sheetRef.current = sheet; }, [sheet]);
   useEffect(() => { vizOpenRef.current = vizOpen; }, [vizOpen]);
-  useEffect(() => { bioOpenRef.current = bioOpen; }, [bioOpen]);
+  useEffect(() => { bioOpenRef.current = Boolean(bioArtist); }, [bioArtist]);
 
   const tracks: TrackCue[] = useMemo(() => set?.tracklist ?? [], [set?.tracklist]);
   const listState = set?.tracklist?.length ? 'ready' : deckList.setId === set?.id ? deckList.state : 'loading';
@@ -218,7 +219,9 @@ export function BoothPlayer() {
   const spanIdx = spanIndexAt(spans, pos);
   const span = spans[spanIdx];
   const currentTrack = span ? tracks[span.index] : undefined;
-  const festival = useMemo(() => (set ? extractFestivalName(set.title, known) : null), [set, known]);
+  const detectedFestival = useMemo(() => (set ? extractFestivalName(set.title, known) : null), [set, known]);
+  const festival = extras && 'festivalOverride' in extras ? extras.festivalOverride ?? null : detectedFestival;
+  const hasExplicitNoEvent = Boolean(extras && 'festivalOverride' in extras && extras.festivalOverride === null);
   const catNo = sets.find(s => s.id === set?.id)?.catNo ?? 'BM-····';
 
   // Undo pill auto-hides after 8 s.
@@ -241,10 +244,9 @@ export function BoothPlayer() {
     setArtistReportBusy(false);
     setMenu(false);
     setMenuSongId(null);
-    setArtistReportSongId(null);
     setArtistReportError(null);
     setVizOpen(false);
-    setBioOpen(false);
+    setBioArtist(null);
     setIdentifyOpen(false);
     setManualTracklistOpen(false);
     setArtistGate(null);
@@ -265,7 +267,7 @@ export function BoothPlayer() {
   }, []);
 
   const closeBio = useCallback(() => {
-    setBioOpen(false);
+    setBioArtist(null);
     requestAnimationFrame(() => moreBtnRef.current?.focus());
   }, []);
 
@@ -400,7 +402,6 @@ export function BoothPlayer() {
     if (artistReportBusyRef.current) return;
     const liveSongId = usePlayerStore.getState().currentSongId?.trim() ?? '';
     if (!songId || !liveSongId || liveSongId.startsWith('blob:') || liveSongId !== songId) {
-      setArtistReportSongId(null);
       setArtistReportError(null);
       return;
     }
@@ -424,20 +425,14 @@ export function BoothPlayer() {
     }
   };
   const markAsPlayed = () => {
+    markPlayed(set.id, true);
     if (usePlayerStore.getState().isPlaying) usePlayerStore.getState().pause();
     if (duration > 0) jump(duration);
     toast('Marked as played');
   };
-  const downloadOffline = async () => {
-    if (offlineBusy) return;
-    toast('Downloading this set for offline use…');
-    const saved = await useWlOfflineDownloads.getState().startDownload(set, { bypassCellular: true });
-    if (saved) {
-      toast('Saved for offline listening');
-    } else {
-      const failed = useWlOfflineDownloads.getState().tasks[set.id];
-      toast(failed?.error || 'Could not save this set offline');
-    }
+  const startFromBeginning = () => {
+    markPlayed(set.id, false);
+    jump(0);
   };
 
   const prev = adjacentTrackStart(spans, pos, -1);
@@ -603,54 +598,36 @@ export function BoothPlayer() {
         currentIndex={span ? span.index : -1} duration={duration} pos={pos} onPlayFrom={playFrom}
         onAddTracklist={() => { setSheet('closed'); setManualTracklistOpen(true); }} />
       {menu && (
-        <ActionSheet title={set.artist} subtitle={set.title} onClose={() => { setMenu(false); setMenuSongId(null); }} actions={[
-          { label: 'Open set sleeve', icon: <IconList width={22} height={22} />, onSelect: openSetPage },
-          { label: `Share from ${formatDeckTime(readPlayhead())}`, hint: 'Same share link format as the existing app', icon: <IconShare width={22} height={22} />, onSelect: () => void share(true) },
-          { label: 'Share from the start', icon: <IconShare width={22} height={22} />, onSelect: () => void share(false) },
-          { label: 'Artist biography', hint: `About ${set.artist}`, onSelect: () => setBioOpen(true) },
-          { label: 'Watch on YouTube', hint: `Open at ${formatDeckTime(readPlayhead())}`, onSelect: () => void watchOnYouTube() },
-          { label: 'Report tracklist', hint: 'Request a fresh tracklist search', onSelect: () => void handleReportTracklist() },
-          {
-            label: 'Report artist',
-            hint: artistReportBusy ? 'Sending report…' : 'Flag a missing or incorrect artist',
-            disabled: artistReportBusy || !menuSongId,
-            onSelect: () => {
-              if (menuSongId) setArtistReportSongId(menuSongId);
-            },
-          },
-          { label: tracks.length > 0 ? 'Replace tracklist' : 'Add tracklist', hint: 'Submit a 1001Tracklists or 1001.tl link', onSelect: () => setManualTracklistOpen(true) },
-          {
-            label: offlineSaved ? 'Downloaded for offline' : 'Download for offline',
-            hint: offlineSaved ? 'Stored on this device' : offlineBusy ? 'Downloading…' : 'Save this set to this device',
-            disabled: offlineBusy || offlineSaved,
-            onSelect: () => void downloadOffline(),
-          },
-          { label: 'Mark as played', onSelect: markAsPlayed },
-          { label: 'Start from 0:00', onSelect: () => jump(0) },
-        ]} />
-      )}
-      {artistReportSongId && (
-        <ActionSheet
-          title="Report artist"
-          subtitle={`${set.artist} – ${set.title}`}
-          onClose={() => setArtistReportSongId(null)}
-          actions={[
-            {
-              label: 'Artist is missing',
-              hint: 'No artist is listed for this recording',
-              disabled: artistReportBusy,
-              onSelect: () => void submitArtistReport(artistReportSongId, 'missing'),
-            },
-            {
-              label: 'Artist is incorrect',
-              hint: 'The credited artist does not match this recording',
-              disabled: artistReportBusy,
-              onSelect: () => void submitArtistReport(artistReportSongId, 'incorrect'),
-            },
-          ]}
+        <RecordingMenuSheet
+          surface="booth"
+          set={set}
+          festival={festival}
+          hasExplicitNoEvent={hasExplicitNoEvent}
+          knownFestivals={known}
+          duration={duration}
+          currentTime={pos}
+          hasTracklist={tracks.length > 0}
+          played={played}
+          reportSongId={menuSongId}
+          artistReportBusy={artistReportBusy}
+          onClose={() => { setMenu(false); setMenuSongId(null); }}
+          onShareFromCurrent={() => void share(true)}
+          onShareEntireSet={() => void share(false)}
+          onWatchOnYouTube={() => void watchOnYouTube()}
+          onStartFromBeginning={startFromBeginning}
+          onOpenSetSleeve={openSetPage}
+          onOpenArtistBio={artistName => setBioArtist(artistName)}
+          onOpenManualTracklist={() => setManualTracklistOpen(true)}
+          onSearchTracklistAgain={() => void handleReportTracklist()}
+          onChangeEvent={nextFestival => {
+            setFestivalOverride(set.id, nextFestival);
+            toast(nextFestival ? `Refiled to ${nextFestival}` : 'Refiled to no event');
+          }}
+          onMarkAsPlayed={markAsPlayed}
+          onReportArtist={(songId, kind) => void submitArtistReport(songId, kind)}
         />
       )}
-      {bioOpen && <ArtistBioSheet artistName={set.artist} onClose={closeBio} />}
+      {bioArtist && <ArtistBioSheet artistName={bioArtist} onClose={closeBio} />}
       {identifyOpen && <IdentifySheet setId={set.id} onClose={() => setIdentifyOpen(false)} />}
       {artistGate && (
         <ArtistGateDialog

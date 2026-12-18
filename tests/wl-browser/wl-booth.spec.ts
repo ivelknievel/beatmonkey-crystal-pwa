@@ -276,6 +276,17 @@ test('booth: restored play queue opens paused at the saved position, resumes fro
 
 test('booth: set without tracklist, no artwork — explicit empty states and placeholders; seek/prev still work', async ({ page, context }, info) => {
   const watch = await fixtures(context, page);
+  const shareRecordingId = 'bm_0123456789abcdef0123456789abcdef';
+  const shareBodies: unknown[] = [];
+  await context.route('**/api/share/recordings', async route => {
+    shareBodies.push(route.request().postDataJSON());
+    await route.fulfill({
+      status: 200,
+      headers: { 'Access-Control-Allow-Origin': '*', 'x-fixture': '1' },
+      contentType: 'application/json',
+      body: JSON.stringify({ recording_id: shareRecordingId }),
+    });
+  });
   await login(page);
   await playSet(page, 'fx-album-02', 'fx-song-02');
   await openBooth(page);
@@ -284,7 +295,8 @@ test('booth: set without tracklist, no artwork — explicit empty states and pla
   await expect(now).toContainText('NO TRACKLIST');
   await expect(now).toContainText('Fixture DJ 02');
   await expect(b.getByRole('button', { name: 'Next track in set' })).toBeDisabled();
-  await expect(b.getByTestId('wl-booth-upnext')).toHaveText('Add a 1001Tracklists link');
+  await expect(now.getByRole('button', { name: '+ Add tracklist', exact: true })).toBeVisible();
+  await expect(b.getByTestId('wl-booth-upnext')).toHaveCount(0);
   await expect(b.getByRole('button', { name: 'Open tracklist (none yet)' })).toHaveText(/TRACKLIST \+/);
   const ovw = b.getByTestId('wl-overview');
   const box = (await ovw.boundingBox())!;
@@ -303,30 +315,51 @@ test('booth: set without tracklist, no artwork — explicit empty states and pla
   await bshot(page, info, '17-booth-sheet-empty');
   await b.getByRole('button', { name: 'Close tracklist' }).click();
 
-  // Cast button: parity with Android — the same icon stays, no visible label, and the web booth
-  // must never advertise Sonos any more. The real cast flow is covered by wl-cast.spec.ts.
-  await expect(b.getByRole('button', { name: 'Cast to a TV' })).toBeVisible();
+  // Cast button: feature-detected via HTMLMediaElement.prototype.remote (canCast()).
+  // The web booth must never advertise Sonos any more. The real cast flow is covered by wl-cast.spec.ts.
+  const canCastRemote = await page.evaluate(
+    () => typeof HTMLMediaElement !== 'undefined' && 'remote' in HTMLMediaElement.prototype,
+  );
+  const castBtn = b.getByRole('button', { name: 'Cast to a TV', exact: true });
+  if (canCastRemote) {
+    await expect(castBtn).toBeVisible();
+  } else {
+    await expect(castBtn).toHaveCount(0);
+  }
   await expect(page.locator('.wl-app')).not.toContainText('Sonos');
   await expect(page.locator('.wl-app')).not.toContainText('not available in the web booth');
-  await b.getByRole('button', { name: 'Open audio visualiser' }).click();
+  await b.getByRole('button', { name: 'Open audio visualiser', exact: true }).click();
   await expect(b.getByTestId('wl-booth-viz')).toBeVisible();
-  await b.getByRole('button', { name: 'Close visualiser' }).click();
+  await b.getByRole('button', { name: 'Close visualiser', exact: true }).click();
   await expect(b.getByTestId('wl-booth-viz')).toHaveCount(0);
-  await b.getByRole('button', { name: 'Add to record bag' }).click();
-  await expect(b.getByRole('button', { name: 'In your record bag' })).toHaveAttribute('aria-pressed', 'true');
+  await b.getByRole('button', { name: 'Add to record bag', exact: true }).click();
+  await expect(b.getByRole('button', { name: 'In your record bag', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
-  await b.getByRole('button', { name: 'More options' }).click();
-  const menu = page.getByRole('dialog', { name: 'Fixture DJ 02', exact: true });
-  await expect(menu.getByRole('button', { name: /Artist biography/ })).toBeEnabled();
+  await b.getByRole('button', { name: 'More options', exact: true }).click();
+  const menu = page.getByTestId('wl-recording-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveAttribute('aria-label', 'Fixture DJ 02');
+  await expect(menu.getByTestId('wl-menu-heart')).toHaveAttribute('aria-label', 'Remove from record bag');
+  await expect(menu.getByTestId('wl-menu-heart')).toHaveAttribute('aria-pressed', 'true');
+  await expect(menu.getByRole('button', { name: 'Artist biography', exact: true })).toBeEnabled();
   // Layout guard: an open action sheet overlays the booth and never reflows it.
-  await menu.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  await menu.evaluate(async el => {
+    const finiteAnimations = el.getAnimations().filter(a => {
+      const endTime = a.effect?.getComputedTiming().endTime;
+      return typeof endTime === 'number' && Number.isFinite(endTime);
+    });
+    await Promise.allSettled(finiteAnimations.map(a => a.finished));
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
   const sheetBox = (await menu.boundingBox())!;
-  const appBox = (await page.locator('.wl-app').boundingBox())!;
-  expect(Math.abs(sheetBox.y + sheetBox.height - (appBox.y + appBox.height)), 'action sheet docks at the bottom').toBeLessThan(2);
+  const viewport = page.viewportSize()!;
+  expect(Math.abs(sheetBox.y + sheetBox.height - viewport.height), 'action sheet docks at the bottom').toBeLessThanOrEqual(2);
   expect((await b.getByTestId('wl-platter').boundingBox())!.height).toBeGreaterThan(140);
   await bshot(page, info, '18-booth-menu');
-  await menu.getByRole('button', { name: /^Share from the start/ }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).__shared.at(-1)?.url)).toBe(`https://${'music.cyberspeeze.online'}/app/set/fx-song-02?t=0`);
+  await menu.getByRole('button', { name: 'Share entire set', exact: true }).click();
+  await expect.poll(() => shareBodies.length).toBe(1);
+  expect(shareBodies[0]).toEqual({ kind: 'song', id: 'fx-song-02' });
+  await expect.poll(() => page.evaluate(() => (window as any).__shared.at(-1)?.text ?? '')).toContain(`/listen/${shareRecordingId}?t=0`);
   await expect(b).toBeVisible();
   await clean(watch, page);
 });

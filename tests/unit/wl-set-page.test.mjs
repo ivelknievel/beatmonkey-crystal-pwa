@@ -79,10 +79,24 @@ test('refile and played marks stay on the device under a WL key', () => {
 
 test('the set page exposes the reference menu, tabs and pills', () => {
   const src = read('src/whitelabel/screens/SetScreen.tsx');
-  for (const label of ['Play on YouTube', 'Artist biography', 'Download for offline', 'Refile event', 'Mark as played', 'Start from 0:00']) {
-    assert.match(src, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `menu must offer "${label}"`);
+  const menuSrc = read('src/whitelabel/components/RecordingMenuSheet.tsx');
+  assert.match(src, /RecordingMenuSheet/, 'set page uses the shared RecordingMenuSheet');
+  for (const label of [
+    'Share entire set',
+    'Watch on YouTube',
+    'Start from beginning',
+    'Artist biography',
+    'Tracklist',
+    'Change event',
+    'Mark as played',
+    'Report artist',
+    'Replace tracklist',
+    'Add tracklist',
+    'Search again / Report tracklist',
+  ]) {
+    assert.match(menuSrc, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `menu must offer "${label}"`);
   }
-  assert.match(src, /Replace tracklist/, 'the tracklist action flips to replace when one exists');
+  assert.doesNotMatch(menuSrc, /Download for offline/, 'menu must not expose a separate download row');
   assert.match(src, /More from…/);
   assert.match(src, /OverviewWaveform/, 'the wave preview is the shared booth component');
   assert.match(src, /role="tab"/, 'tabs are real, accessible tabs');

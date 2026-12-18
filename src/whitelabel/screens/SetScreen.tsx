@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import { usePlayerStore } from '../../stores/playerStore';
 import { getAlbum, getCoverUrl } from '../../services/subsonic';
@@ -14,18 +14,28 @@ import { useWlPathname, useWlNavigate } from '../state/nav';
 import { SleeveFace, useSleeveStyle, labelBackground, useArtworkOk } from '../components/Sleeve';
 import { TrackList } from '../components/TrackList';
 import { SetRow } from '../components/SetRow';
-import { ActionSheet, type SheetAction } from '../components/ActionSheet';
+import { RecordingMenuSheet } from '../components/RecordingMenuSheet';
 import { useFavouriteActions, useFavouriteTracks } from '../data/favourites';
-import { fetchRecordingAttribution, fetchRecordingSource, type RecordingSourceResponse } from '../lib/wlActions';
+import {
+  fetchRecordingAttribution,
+  fetchRecordingSource,
+  reportArtist,
+  reportTracklist,
+  youtubeMomentUrl,
+  youtubeSearchUrl,
+  type ArtistCheck,
+  type ArtistReportKind,
+  type RecordingSourceResponse,
+} from '../lib/wlActions';
 import { buildMoreFrom, primaryDjName } from '../lib/moreFrom';
 import { useSetExtrasStore } from '../data/setExtras';
-import { formatBytes, offlineSupported } from '../lib/offline';
 import { heartAndDownloadRecording, useWlOfflineDownloads } from '../state/wlOfflineDownloads';
 import { buildTrackSpans } from '../lib/boothLogic';
 import { OverviewWaveform } from '../components/booth/OverviewWaveform';
 import { ManualTracklistDialog } from '../components/booth/ManualTracklistDialog';
 import { ArtistBioSheet } from '../components/booth/ArtistBioSheet';
-import { IconBack, IconBag, IconCheck, IconMore, IconPause, IconPlay, IconRefresh, IconShare, IconUser } from '../components/icons';
+import { ArtistGateDialog } from '../components/booth/ArtistGateDialog';
+import { IconBack, IconBag, IconMore, IconPause, IconPlay, IconShare } from '../components/icons';
 
 type SetTab = 'tracklist' | 'more';
 
@@ -50,7 +60,7 @@ function useSetById(id: string): { set: WlSet | null; state: 'loading' | 'ready'
       const a = data?.album;
       if (!alive) return;
       if (!a) { setState('missing'); return; }
-      const info: SetInfo = { id: a.id, title: a.name || a.title || 'Live Set', artist: a.artist || 'Unknown', coverArt: getCoverUrl(a.coverArt || a.id), duration: a.duration || 0, year: a.year };
+      const info: SetInfo = { id: a.id, songId: a.song?.[0]?.id, title: a.name || a.title || 'Live Set', artist: a.artist || 'Unknown', coverArt: getCoverUrl(a.coverArt || a.id), duration: a.duration || 0, year: a.year };
       setRemote(toWlSets([info], known)[0]); setState('ready');
     }).catch(() => { if (alive) setState('missing'); });
     return () => { alive = false; };
@@ -69,6 +79,7 @@ export function SetScreen() {
   const isPlaying = usePlayerStore(s => s.currentSetId === id && s.isPlaying);
   const status = usePlayerStore(s => (s.currentSetId === id ? s.status : 'idle'));
   const currentTime = usePlayerStore(s => (s.currentSetId === id ? s.currentTime : 0));
+  const currentSongId = usePlayerStore(s => (s.currentSetId === id ? s.currentSongId : null));
   const storeTracklist = usePlayerStore(s => (s.currentSetId === id ? s.currentSet?.tracklist : undefined));
   const liked = usePlayerStore(s => s.likedSetIds.includes(id));
   const [tracks, setTracks] = useState<TrackCue[] | null>(null);
@@ -90,18 +101,36 @@ export function SetScreen() {
 
   const [tab, setTab] = useState<SetTab>('tracklist');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [refileOpen, setRefileOpen] = useState(false);
-  const [bioOpen, setBioOpen] = useState(false);
+  const [bioArtist, setBioArtist] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [artistGate, setArtistGate] = useState<ArtistCheck | null>(null);
+  const [artistReportBusy, setArtistReportBusy] = useState(false);
+  const [artistReportError, setArtistReportError] = useState<{
+    songId: string;
+    kind: ArtistReportKind;
+    message: string;
+  } | null>(null);
+  const artistReportBusyRef = useRef(false);
+  const artistReportEpochRef = useRef(0);
   const [youtube, setYoutube] = useState<RecordingSourceResponse | null>(null);
   const [youtubeFailed, setYoutubeFailed] = useState(false);
   const offlineItem = useWlOfflineDownloads(s => s.saved.find(item => item.albumId === id) ?? null);
   const offlineTask = useWlOfflineDownloads(s => s.tasks[id] ?? null);
   const offline = Boolean(offlineItem);
-  const offlineBytes = offlineItem?.bytes ?? null;
   const download = offlineTask?.status === 'downloading'
     ? { received: offlineTask.received, total: offlineTask.total }
     : null;
+
+  useEffect(() => {
+    artistReportEpochRef.current += 1;
+    artistReportBusyRef.current = false;
+    setArtistReportBusy(false);
+    setArtistReportError(null);
+    setArtistGate(null);
+    setBioArtist(null);
+    setYoutube(null);
+    setYoutubeFailed(false);
+  }, [id]);
 
   const extras = useSetExtrasStore(s => s.byId[id]);
   const setFestivalOverride = useSetExtrasStore(s => s.setFestivalOverride);
@@ -194,33 +223,67 @@ export function SetScreen() {
     void p.loadSet(set, 0);
   };
 
-  const toggleOffline = async () => {
-    if (!offlineSupported()) { toast('Offline audio is not available in this browser'); return; }
-    const offlineStore = useWlOfflineDownloads.getState();
-    if (offline) {
-      try {
-        await offlineStore.deleteDownload(set.id);
-        toast('Download removed');
-      } catch (err) {
-        toast(err instanceof Error ? err.message : 'Could not remove the download');
+  const shareEntireSet = async () => {
+    await shareRecording(set, 0, toast, `${set.artist} – ${set.title}`);
+  };
+
+  const openYouTube = async () => {
+    try {
+      const source = youtube ?? await fetchRecordingSource({
+        id: set.id,
+        songId: (set as SetInfo & { songId?: string }).songId,
+        artist: set.artist,
+        title: set.title,
+      });
+      if (!youtube) setYoutube(source);
+      if (source.found && source.youtube_url) {
+        const momentUrl = youtubeMomentUrl(source.youtube_url, 0);
+        if (momentUrl) {
+          window.open(momentUrl, '_blank', 'noopener,noreferrer');
+          toast('Opening the verified video');
+          return;
+        }
       }
-      return;
-    }
-    const saved = await offlineStore.startDownload(set, { bypassCellular: true });
-    if (saved) {
-      toast('Saved for offline');
-    } else {
-      const failed = useWlOfflineDownloads.getState().tasks[set.id];
-      toast(failed?.error || 'Could not download this set');
+      window.open(youtubeSearchUrl(source.search_query || `${set.artist} ${set.title}`), '_blank', 'noopener,noreferrer');
+      toast('Searching YouTube');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not look up YouTube source');
     }
   };
 
-  const openYouTube = () => {
-    const url = youtube?.found && youtube.youtube_url
-      ? `${youtube.youtube_url}${youtube.youtube_url.includes('?') ? '&' : '?'}t=${Math.max(0, Math.floor(isCurrent ? currentTime : 0))}s`
-      : `https://www.youtube.com/results?search_query=${encodeURIComponent(youtube?.search_query ?? `${set.artist} ${set.title}`)}`;
-    window.open(url, '_blank', 'noopener');
-    toast(youtube?.found ? 'Opening the verified video' : 'Searching YouTube');
+  const handleReportTracklist = async () => {
+    try {
+      const result = await reportTracklist(set);
+      if (result.ok) {
+        toast('Report sent — the tracklist search runs again');
+      } else {
+        setArtistGate(result.gate);
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not send tracklist report');
+    }
+  };
+
+  const submitArtistReport = async (songId: string, kind: ArtistReportKind) => {
+    if (artistReportBusyRef.current || !songId) return;
+    const epoch = artistReportEpochRef.current;
+    artistReportBusyRef.current = true;
+    setArtistReportBusy(true);
+    try {
+      await reportArtist(songId, kind);
+      if (artistReportEpochRef.current !== epoch) return;
+      setArtistReportError(null);
+      toast('Artist report sent');
+    } catch (err) {
+      if (artistReportEpochRef.current !== epoch) return;
+      const message = err instanceof Error ? err.message : 'Could not report artist';
+      setArtistReportError({ songId, kind, message });
+    } finally {
+      if (artistReportEpochRef.current === epoch) {
+        artistReportBusyRef.current = false;
+        setArtistReportBusy(false);
+      }
+    }
   };
 
   const markAsPlayed = () => {
@@ -233,67 +296,18 @@ export function SetScreen() {
     toast('Marked as played');
   };
 
-  const downloadHint = download
+  const downloadStatusLabel = download
     ? `${download.total ? Math.min(100, Math.round((download.received / download.total) * 100)) : Math.round(download.received / 1024)}${download.total ? '%' : ' KB'}`
-    : offline
-      ? `On this device${offlineBytes ? ` · ${formatBytes(offlineBytes)}` : ''}`
-      : 'Keeps the audio on this device';
+    : null;
 
-  const menuActions: SheetAction[] = [
-    {
-      label: youtube?.found ? 'Play on YouTube' : 'Find on YouTube',
-      hint: youtubeFailed ? 'Lookup failed — opens a search' : youtube === null ? 'Looking up…' : youtube.found ? 'Verified video at this position' : 'No video known — opens a search',
-      icon: <IconPlay width={18} height={18} />,
-      onSelect: openYouTube,
-    },
-    { label: 'Artist biography', hint: dj, icon: <IconUser width={18} height={18} />, onSelect: () => setBioOpen(true) },
-    {
-      label: offline ? 'Remove download' : 'Download for offline',
-      hint: downloadHint,
-      icon: <IconCheck width={18} height={18} />,
-      disabled: Boolean(download),
-      onSelect: () => { void toggleOffline(); },
-    },
-    {
-      label: list && list.length ? 'Replace tracklist' : 'Add tracklist',
-      hint: 'Paste a 1001Tracklists or 1001.tl link',
-      icon: <IconMore width={18} height={18} />,
-      onSelect: () => setManualOpen(true),
-    },
-    {
-      label: 'Refile event',
-      hint: festival ?? 'No event',
-      icon: <IconBag width={18} height={18} />,
-      onSelect: () => setRefileOpen(true),
-    },
-    {
-      label: played ? 'Marked as played' : 'Mark as played',
-      hint: played ? 'Already marked on this device' : 'Clears the resume point for this sleeve',
-      icon: <IconCheck width={18} height={18} />,
-      disabled: played,
-      onSelect: markAsPlayed,
-    },
-    { label: 'Start from 0:00', hint: 'Play this sleeve from the top', icon: <IconRefresh width={18} height={18} />, onSelect: startFromZero },
-  ];
-
-  const refileActions: SheetAction[] = [
-    ...knownFestivals.map(name => ({
-      label: name,
-      icon: festival === name ? <IconCheck width={18} height={18} /> : undefined,
-      onSelect: () => {
-        setFestivalOverride(set.id, name);
-        toast(`Refiled to ${name}`);
-      },
-    })),
-    {
-      label: 'No event',
-      icon: festival === null ? <IconCheck width={18} height={18} /> : undefined,
-      onSelect: () => {
-        setFestivalOverride(set.id, null);
-        toast('Refiled to no event');
-      },
-    },
-  ];
+  const setSongId = (set as SetInfo & { songId?: string }).songId;
+  const rawReportSongId =
+    (currentSongId && !currentSongId.startsWith('blob:') ? currentSongId : null) ??
+    (setSongId && !setSongId.startsWith('blob:') ? setSongId : null) ??
+    youtube?.song_id ??
+    null;
+  const reportSongId = rawReportSongId && rawReportSongId.trim() ? rawReportSongId.trim() : null;
+  const hasExplicitNoEvent = Boolean(extras && 'festivalOverride' in extras && extras.festivalOverride === null);
 
 
   return (
@@ -326,7 +340,7 @@ export function SetScreen() {
         {offline && <span className="pill blue" data-testid="wl-set-offline">OFFLINE</span>}
         {youtube?.found && <span className="pill">YOUTUBE</span>}
         {played && <span className="pill fill">PLAYED</span>}
-        {download && <span className="pill blue" data-testid="wl-offline-status">{downloadHint}</span>}
+        {downloadStatusLabel && <span className="pill blue" data-testid="wl-offline-status">{downloadStatusLabel}</span>}
         {offlineTask?.status === 'cellular_blocked' && <span className="pill warn" data-testid="wl-offline-status">WI-FI ONLY</span>}
         {offlineTask?.status === 'failed' && <span className="pill warn" data-testid="wl-offline-status">DOWNLOAD FAILED</span>}
       </div>
@@ -337,6 +351,19 @@ export function SetScreen() {
         <button type="button" className={`round ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? 'Remove from record bag' : 'Add to record bag'} onClick={() => heartAndDownloadRecording(set)}><IconBag /></button>
         <button type="button" className="round" aria-label="Share set" onClick={() => void share()}><IconShare /></button>
       </div>
+      {artistReportError && (
+        <div className="offline-banner" role="alert" data-testid="wl-artist-report-error">
+          <span>{artistReportError.message}</span>
+          <button
+            type="button"
+            className="btn-line"
+            disabled={artistReportBusy}
+            onClick={() => void submitArtistReport(artistReportError.songId, artistReportError.kind)}
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {offlineTask && (offlineTask.status === 'failed' || offlineTask.status === 'cellular_blocked') && (
         <div
           className="offline-banner"
@@ -420,9 +447,42 @@ export function SetScreen() {
         </div>
       )}
 
-      {menuOpen && <ActionSheet title={set.catNo} subtitle={`${set.artist} · ${set.title}`} actions={menuActions} onClose={() => setMenuOpen(false)} />}
-      {refileOpen && <ActionSheet title="Refile event" subtitle={`Now: ${festival ?? 'no event'}`} actions={refileActions} onClose={() => setRefileOpen(false)} />}
-      {bioOpen && <ArtistBioSheet artistName={dj} onClose={() => setBioOpen(false)} />}
+      {menuOpen && (
+        <RecordingMenuSheet
+          surface="sleeve"
+          set={set}
+          festival={festival}
+          hasExplicitNoEvent={hasExplicitNoEvent}
+          knownFestivals={knownFestivals}
+          duration={duration}
+          hasTracklist={Boolean(list && list.length)}
+          played={played}
+          reportSongId={reportSongId}
+          artistReportBusy={artistReportBusy}
+          onClose={() => setMenuOpen(false)}
+          onShareEntireSet={() => void shareEntireSet()}
+          onWatchOnYouTube={() => void openYouTube()}
+          onStartFromBeginning={startFromZero}
+          onOpenArtistBio={artistName => setBioArtist(artistName)}
+          onOpenManualTracklist={() => setManualOpen(true)}
+          onSearchTracklistAgain={() => void handleReportTracklist()}
+          onChangeEvent={nextFestival => {
+            setFestivalOverride(set.id, nextFestival);
+            toast(nextFestival ? `Refiled to ${nextFestival}` : 'Refiled to no event');
+          }}
+          onMarkAsPlayed={markAsPlayed}
+          onReportArtist={(songId, kind) => void submitArtistReport(songId, kind)}
+        />
+      )}
+      {bioArtist && <ArtistBioSheet artistName={bioArtist} onClose={() => setBioArtist(null)} />}
+      {artistGate && (
+        <ArtistGateDialog
+          set={set}
+          gate={artistGate}
+          onClose={() => setArtistGate(null)}
+          onToast={toast}
+        />
+      )}
       {manualOpen && (
         <ManualTracklistDialog
           set={set}
