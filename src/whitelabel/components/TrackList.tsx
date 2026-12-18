@@ -25,6 +25,8 @@ interface TrackListProps {
   tracks: TrackCue[];
   /** Index of the playing track when this set is on the deck, else -1. */
   currentIndex: number;
+  /** Clamped [0, 1] playback progress within the current track's cue window. */
+  currentProgress?: number;
   onPlayFrom: (track: TrackCue) => void;
   /** Original 1-based track numbers when `tracks` is a filtered subset (booth "IDs" chip). */
   numbers?: number[];
@@ -88,6 +90,7 @@ function TrackRow({
   track,
   n,
   isCurrent,
+  progress,
   isFavourited,
   isSyncing,
   onPlayFrom,
@@ -98,6 +101,7 @@ function TrackRow({
   track: TrackCue;
   n: number;
   isCurrent: boolean;
+  progress?: number;
   isFavourited: boolean;
   isSyncing: boolean;
   onPlayFrom: () => void;
@@ -172,7 +176,14 @@ function TrackRow({
           <IconHeart filled={isFavourited} />
         </button>
         <button type="button" className="more" aria-label={`More actions: ${label}`} aria-haspopup="dialog" onClick={onMenu}><IconMore /></button>
-        {isCurrent && <span className="curbar" aria-hidden="true" />}
+        {isCurrent && (
+          <span className="curbar" aria-hidden="true">
+            <span
+              className="curbar-fill"
+              style={{ width: `${(typeof progress === 'number' && Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0) * 100}%` }}
+            />
+          </span>
+        )}
       </div>
     </li>
   );
@@ -182,6 +193,7 @@ export function TrackList({
   set,
   tracks,
   currentIndex,
+  currentProgress,
   onPlayFrom,
   numbers,
   label,
@@ -265,6 +277,7 @@ export function TrackList({
               track={t}
               n={numbers?.[i] ?? i + 1}
               isCurrent={i === currentIndex}
+              progress={i === currentIndex ? currentProgress : undefined}
               isFavourited={match.favourited}
               isSyncing={isSyncing || isSaving}
               onPlayFrom={() => onPlayFrom(t)}

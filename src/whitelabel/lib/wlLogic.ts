@@ -50,6 +50,49 @@ export function resolveCurrentTrackIndex(tracks: readonly WlTrack[] | undefined,
   return index;
 }
 
+/**
+ * Start and end seconds of the track at `currentIndex` within the FULL tracklist.
+ * End is the next strictly later valid cue in `tracks` (ignoring duplicates and filters),
+ * or `setDuration` when on the last cue. Returns `null` when bounds are unknown/invalid.
+ */
+export function resolveTrackCueWindow(
+  tracks: readonly Pick<WlTrack, 'timeSec'>[] | null | undefined,
+  currentIndex: number,
+  setDuration?: number,
+): { start: number; end: number } | null {
+  if (!tracks || !Number.isInteger(currentIndex) || currentIndex < 0 || currentIndex >= tracks.length) return null;
+  const start = tracks[currentIndex]?.timeSec;
+  if (typeof start !== 'number' || !Number.isFinite(start) || start < 0) return null;
+  let nextCue = Infinity;
+  for (let i = 0; i < tracks.length; i++) {
+    const t = tracks[i]?.timeSec;
+    if (typeof t === 'number' && Number.isFinite(t) && t > start && t < nextCue) {
+      nextCue = t;
+    }
+  }
+  const end = Number.isFinite(nextCue)
+    ? nextCue
+    : (typeof setDuration === 'number' && Number.isFinite(setDuration) && setDuration > start ? setDuration : null);
+  if (end === null || !(end > start)) return null;
+  return { start, end };
+}
+
+/**
+ * Clamped [0, 1] playback progress within the current track's cue window.
+ * Returns 0 safely when position, track start, or window end is unknown.
+ */
+export function resolveTrackCueProgress(
+  tracks: readonly Pick<WlTrack, 'timeSec'>[] | null | undefined,
+  currentIndex: number,
+  position: number,
+  setDuration?: number,
+): number {
+  if (typeof position !== 'number' || !Number.isFinite(position)) return 0;
+  const win = resolveTrackCueWindow(tracks, currentIndex, setDuration);
+  if (!win) return 0;
+  return Math.min(1, Math.max(0, (position - win.start) / (win.end - win.start)));
+}
+
 /** A white label: unknown title or artist ("ID", "ID – ID", "?"). */
 export function isIdTrack(track: Pick<WlTrack, 'title' | 'artist'> | null | undefined): boolean {
   if (!track) return false;

@@ -595,7 +595,7 @@ export function BoothPlayer() {
         </button>
       </div>
       <BoothTracklistSheet state={sheet} onState={setSheet} set={set} tracks={tracks} listState={listState} spans={spans}
-        currentIndex={span ? span.index : -1} duration={duration} pos={pos} onPlayFrom={playFrom}
+        currentIndex={span ? span.index : -1} duration={duration} rawDuration={rawDuration} pos={pos} onPlayFrom={playFrom}
         onAddTracklist={() => { setSheet('closed'); setManualTracklistOpen(true); }} />
       {menu && (
         <RecordingMenuSheet

@@ -7,7 +7,7 @@ import { parseShareTime } from '../../utils/shareLinks';
 import { shareRecording } from '../lib/shareRecording';
 import type { SetInfo, TrackCue } from '../../types';
 import { toWlSets, useKnownFestivalNames, useWlCatalogueSets, useWlLibraryStatus, type WlSet } from '../data/library';
-import { formatDeckTime, formatDuration, isIdTrack, resolveCurrentTrackIndex } from '../lib/wlLogic';
+import { formatDeckTime, formatDuration, isIdTrack, resolveCurrentTrackIndex, resolveTrackCueProgress } from '../lib/wlLogic';
 import { vinylSurfaceProps } from '../lib/vinylPlateAssets';
 import { useWlUiStore } from '../state/wlUiStore';
 import { useWlPathname, useWlNavigate } from '../state/nav';
@@ -81,6 +81,7 @@ export function SetScreen() {
   const isPlaying = usePlayerStore(s => s.currentSetId === id && s.isPlaying);
   const status = usePlayerStore(s => (s.currentSetId === id ? s.status : 'idle'));
   const currentTime = usePlayerStore(s => (s.currentSetId === id ? s.currentTime : 0));
+  const playerDuration = usePlayerStore(s => (s.currentSetId === id ? s.duration : 0));
   const currentSongId = usePlayerStore(s => (s.currentSetId === id ? s.currentSongId : null));
   const storeTracklist = usePlayerStore(s => (s.currentSetId === id ? s.currentSet?.tracklist : undefined));
   const liked = usePlayerStore(s => s.likedSetIds.includes(id));
@@ -448,6 +449,7 @@ export function SetScreen() {
               tracks={list}
               spans={spans}
               currentIndex={currentIndex}
+              currentProgress={resolveTrackCueProgress(list, currentIndex, currentTime, playerDuration || set.duration)}
               onPlayFrom={playFrom}
               onPlayFromSeconds={playFromSeconds}
               favouriteTracks={favourites.tracks}

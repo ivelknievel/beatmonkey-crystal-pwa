@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { SetInfo, TrackCue } from '../../../types';
 import { nextSheetState, type SheetState, type TrackSpan } from '../../lib/boothLogic';
-import { isIdTrack } from '../../lib/wlLogic';
+import { isIdTrack, resolveTrackCueProgress } from '../../lib/wlLogic';
 import type { DeckTracklistState } from '../../state/wlUiStore';
 import { TrackList } from '../TrackList';
 
@@ -21,6 +21,8 @@ interface Props {
   /** Index into `tracks` of the playing track, -1 if none. */
   currentIndex: number;
   duration: number;
+  /** Real known duration (0 when unknown); used only for cue progress, leaving waveform duration untouched. */
+  rawDuration: number;
   pos: number;
   onPlayFrom: (t: TrackCue) => void;
   /** Opens the manual tracklist dialog when the set has no timestamps yet. */
@@ -28,7 +30,7 @@ interface Props {
 }
 
 /** HANDOFF §4.4 tracklist sheet inside the booth: closed → half → full; mini waveform stays visible at half. */
-export function BoothTracklistSheet({ state, onState, set, tracks, listState, spans, currentIndex, duration, pos, onPlayFrom, onAddTracklist }: Props) {
+export function BoothTracklistSheet({ state, onState, set, tracks, listState, spans, currentIndex, duration, rawDuration, pos, onPlayFrom, onAddTracklist }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
   const [showSync, setShowSync] = useState(false);
   const [dragDy, setDragDy] = useState(0);
@@ -121,6 +123,7 @@ export function BoothTracklistSheet({ state, onState, set, tracks, listState, sp
             numbers={view.numbers}
             spans={spans}
             currentIndex={view.current}
+            currentProgress={resolveTrackCueProgress(tracks, currentIndex, pos, rawDuration)}
             onPlayFrom={onPlayFrom}
             onPlayFromSeconds={seconds => onPlayFrom({ title: '', artist: '', timeSec: Math.max(0, seconds) })}
             favouriteTracks={favourites.tracks}

@@ -320,7 +320,8 @@ html, body, #root { background: #1b1917; color: #151311; }
 .wl-app .trk.cur { background: var(--wl-ink); color: var(--wl-on-ink); }
 .wl-app .trk.cur .ts, .wl-app .trk.cur .ar, .wl-app .trk.cur .more, .wl-app .trk.cur .fav { color: color-mix(in srgb, var(--wl-on-ink) 78%, transparent); }
 .wl-app .trk.cur .fav.on { color: var(--wl-pink); }
-.wl-app .trk.cur .curbar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--wl-pink); }
+.wl-app .trk.cur .curbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--wl-on-ink) 18%, transparent); pointer-events: none; overflow: hidden; }
+.wl-app .trk.cur .curbar-fill { display: block; height: 100%; width: 0; background: var(--wl-pink); }
 .wl-app .trk.id .ti { font-family: var(--f-hand); font-weight: 400; font-size: 17px; letter-spacing: .5px; }
 
 /* ---------- sheet / toast ---------- */
