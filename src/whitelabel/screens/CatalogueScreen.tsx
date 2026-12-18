@@ -17,7 +17,8 @@ import { hasPlaybackProgress } from '../lib/wlPlayed';
 import { useWlUiStore } from '../state/wlUiStore';
 import { useWlNavigate } from '../state/nav';
 import { SetRow } from '../components/SetRow';
-import { IconSearch, IconX } from '../components/icons';
+import { ShelfImportSheet } from '../components/ShelfImportSheet';
+import { IconLinkPlus, IconSearch, IconX } from '../components/icons';
 
 type Seg = 'sets' | 'djs' | 'festivals';
 type SearchState = 'idle' | 'loading' | 'ready' | 'error';
@@ -84,7 +85,9 @@ export function CatalogueScreen() {
   const [seg, setSeg] = useState<Seg>('sets');
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<Sort>('new');
+  const [importOpen, setImportOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const importBtnRef = useRef<HTMLButtonElement>(null);
 
   const [searchState, setSearchState] = useState<SearchState>('idle');
   const [searchSets, setSearchSets] = useState<SetInfo[]>([]);
@@ -217,7 +220,19 @@ export function CatalogueScreen() {
 
   return (
     <div className="screen-catalogue">
-      <div className="h-sec page-title"><h1>The whole shelf</h1></div>
+      <div className="h-sec page-title shelf-header">
+        <h1>The whole shelf</h1>
+        <button
+          ref={importBtnRef}
+          type="button"
+          className="shelf-import-btn"
+          aria-label="Import set"
+          data-testid="wl-shelf-import-btn"
+          onClick={() => setImportOpen(true)}
+        >
+          <IconLinkPlus />
+        </button>
+      </div>
       <div className="searchbar">
         <IconSearch />
         <label htmlFor="wl-cat-search" className="sr-only">Search DJ, title, event, catalogue no. or track</label>
@@ -317,6 +332,12 @@ export function CatalogueScreen() {
             </button></li>
           ))}
         </ul>
+      )}
+      {importOpen && (
+        <ShelfImportSheet
+          onClose={() => setImportOpen(false)}
+          returnFocusTo={importBtnRef}
+        />
       )}
     </div>
   );

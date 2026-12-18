@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useRouterState } from '@tanstack/react-router';
-import { authenticatedFetch } from '../../services/authService';
 import { API_BASE } from '../../services/discoveryApi';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { WL_THEMES, WL_THEME_IDS } from '../theme/themes';
@@ -15,19 +14,6 @@ import {
 } from '../state/wlDeckSync';
 import { lastPublishedSave } from '../../engine/AudioEngine';
 import { IconUser } from '../components/icons';
-import {
-  buildImportPollUrl,
-  buildImportRequest,
-  detectProvider,
-  formatJobStatusMessage,
-  formatProviderHint,
-  IMPORT_POLL_INTERVAL_MS,
-  IMPORT_POLL_MAX_DURATION_MS,
-  IMPORT_URL_MAX_LENGTH,
-  parseJobResponse,
-  providerLabel,
-  type ImportProvider,
-} from '../lib/wlImport';
 import {
   BUG_REPORT_DESCRIPTION_MAX,
   BUG_REPORT_SUCCESS_MESSAGE,
@@ -97,16 +83,7 @@ export function StudioScreen() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Import state
-  const [importUrl, setImportUrl] = useState('');
-  const [importBusy, setImportBusy] = useState(false);
-  const [importStatus, setImportStatus] = useState('');
-  const [importTone, setImportTone] = useState<StatusTone>('idle');
-
   const mountedRef = useRef(true);
-  const inFlightRef = useRef(false);
-  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
 
   // Bug report state
   const [bugText, setBugText] = useState('');
@@ -114,140 +91,12 @@ export function StudioScreen() {
   const [bugStatus, setBugStatus] = useState('');
   const [bugTone, setBugTone] = useState<StatusTone>('idle');
 
-  const clearPolling = () => {
-    if (pollTimerRef.current !== null) {
-      clearTimeout(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
-    if (abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
-    }
-  };
-
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      inFlightRef.current = false;
-      clearPolling();
     };
   }, []);
-
-  const recognizedProvider = detectProvider(importUrl);
-  const providerHint = formatProviderHint(importUrl);
-
-  const finishImport = (message: string, tone: StatusTone) => {
-    clearPolling();
-    inFlightRef.current = false;
-    if (!mountedRef.current) return;
-    setImportBusy(false);
-    setImportStatus(message);
-    setImportTone(tone);
-  };
-
-  const schedulePoll = (provider: ImportProvider, jobId: string, deadline: number) => {
-    const pollUrl = buildImportPollUrl(provider, jobId, API_BASE);
-    if (!pollUrl) {
-      finishImport('Import accepted (no job ID returned; cannot track progress)', 'idle');
-      return;
-    }
-    if (Date.now() >= deadline) {
-      finishImport('Import is still running after 10 minutes — stopped checking.', 'err');
-      return;
-    }
-    pollTimerRef.current = setTimeout(() => {
-      void runPoll(provider, jobId, pollUrl, deadline);
-    }, IMPORT_POLL_INTERVAL_MS);
-  };
-
-  const runPoll = async (provider: ImportProvider, jobId: string, pollUrl: string, deadline: number) => {
-    if (!mountedRef.current || !inFlightRef.current) return;
-    if (Date.now() >= deadline) {
-      finishImport('Import is still running after 10 minutes — stopped checking.', 'err');
-      return;
-    }
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-    try {
-      const res = await authenticatedFetch(pollUrl, { method: 'GET', signal: controller.signal });
-      if (!mountedRef.current) return;
-      const body = await readJsonSafe(res);
-      if (!res.ok) {
-        const detail = readErrorDetail(body, `HTTP ${res.status}`);
-        finishImport(`Import status check failed: ${detail}`, 'err');
-        return;
-      }
-      const parsed = parseJobResponse(body);
-      const msg = formatJobStatusMessage(parsed, 'polled');
-      if (parsed.terminal) {
-        finishImport(msg, parsed.outcome === 'success' ? 'ok' : 'err');
-        return;
-      }
-      setImportStatus(msg);
-      setImportTone('busy');
-      schedulePoll(provider, jobId, deadline);
-    } catch (err) {
-      if (!mountedRef.current || (err instanceof Error && err.name === 'AbortError')) return;
-      finishImport('Import status check failed: could not reach the server.', 'err');
-    }
-  };
-
-  const handleImportSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (inFlightRef.current) return;
-
-    const req = buildImportRequest(importUrl, API_BASE);
-    if (!req) {
-      setImportStatus('Paste a valid YouTube or SoundCloud link first.');
-      setImportTone('err');
-      return;
-    }
-
-    inFlightRef.current = true;
-    setImportBusy(true);
-    setImportStatus(`Sending to ${providerLabel(req.provider)}…`);
-    setImportTone('busy');
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const deadline = Date.now() + IMPORT_POLL_MAX_DURATION_MS;
-
-    try {
-      const res = await authenticatedFetch(req.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(req.body),
-        signal: controller.signal,
-      });
-      if (!mountedRef.current) return;
-      const body = await readJsonSafe(res);
-      if (!res.ok) {
-        const detail = readErrorDetail(body, `HTTP ${res.status}`);
-        finishImport(`Import failed: ${detail}`, 'err');
-        return;
-      }
-
-      const parsed = parseJobResponse(body);
-      const msg = formatJobStatusMessage(parsed, 'accepted');
-      if (parsed.terminal) {
-        finishImport(msg, parsed.outcome === 'success' ? 'ok' : 'err');
-        return;
-      }
-      if (!parsed.jobId) {
-        finishImport(msg, 'idle');
-        return;
-      }
-
-      setImportStatus(msg);
-      setImportTone('busy');
-      schedulePoll(req.provider, parsed.jobId, deadline);
-    } catch (err) {
-      if (!mountedRef.current || (err instanceof Error && err.name === 'AbortError')) return;
-      finishImport('Import failed: could not reach the server.', 'err');
-    }
-  };
 
   const handleBugSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -344,41 +193,6 @@ export function StudioScreen() {
             {allowCellular ? 'ON' : 'OFF'}
           </button>
         </div>
-      </fieldset>
-
-      <fieldset className="group">
-        <legend className="gh">Import</legend>
-        <form className="studio-form" onSubmit={e => void handleImportSubmit(e)}>
-          <label className="studio-label" htmlFor="wl-import-url">Media URL</label>
-          <input
-            id="wl-import-url"
-            className="field"
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={IMPORT_URL_MAX_LENGTH}
-            placeholder="https://youtube.com/watch?v=... or https://soundcloud.com/..."
-            value={importUrl}
-            onChange={e => setImportUrl(e.target.value)}
-            disabled={importBusy}
-          />
-          <p className={`studio-hint ${recognizedProvider ? 'ok' : ''}`} data-testid="wl-import-provider">
-            {providerHint}
-          </p>
-          <div className="studio-actions">
-            <button type="submit" className="btn-ink" disabled={importBusy || !recognizedProvider}>
-              Import
-            </button>
-          </div>
-          <p
-            className={`studio-status ${importTone === 'err' ? 'err' : importTone === 'ok' ? 'ok' : ''}`}
-            aria-live="polite"
-            data-testid="wl-import-status"
-          >
-            {importStatus}
-          </p>
-        </form>
       </fieldset>
 
       <fieldset className="group">

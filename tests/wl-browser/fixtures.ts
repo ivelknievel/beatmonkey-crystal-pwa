@@ -172,6 +172,8 @@ export interface FixtureOptions {
    * answers 500 so the offline outbox keeps the action queued and retries it.
    */
   favouriteWrites?: 'ok' | 'error';
+  /** Fail POST /api/youtube/download and /api/soundcloud/jobs with 500. */
+  importError?: boolean | string;
 }
 
 export async function fixtures(context: BrowserContext, page: Page, options: FixtureOptions = {}): Promise<Watch> {
@@ -518,6 +520,10 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
     if (url.pathname === '/api/youtube/download' && req.method() === 'POST') {
       const body = req.postDataJSON() as Record<string, unknown> | null;
       watch.importRequests.push({ method: req.method(), pathname: url.pathname, body });
+      if (options.importError) {
+        await json({ detail: typeof options.importError === 'string' ? options.importError : 'synthetic import failure' }, 500);
+        return;
+      }
       await json({ job_id: 'fx-yt-job-1', status: 'queued' }, 202);
       return;
     }
@@ -530,6 +536,10 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
     if (url.pathname === '/api/soundcloud/jobs' && req.method() === 'POST') {
       const body = req.postDataJSON() as Record<string, unknown> | null;
       watch.importRequests.push({ method: req.method(), pathname: url.pathname, body });
+      if (options.importError) {
+        await json({ detail: typeof options.importError === 'string' ? options.importError : 'synthetic import failure' }, 500);
+        return;
+      }
       await json({ job_id: 'fx-sc-job-1', status: 'queued' }, 202);
       return;
     }
