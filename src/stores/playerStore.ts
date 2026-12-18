@@ -5,7 +5,7 @@ import { shouldFollowServerDeck } from '../whitelabel/lib/wlLogic';
 import { noteDeckSyncRead, resetDeckSync } from '../whitelabel/state/wlDeckSync';
 import type { ArtistInfo, AudioState, FestivalInfo, PlayerStatus, SetInfo, TrackCue } from '../types';
 import { getAlbum, getStarred, starAlbum, unstarAlbum, getPlayQueue, getCoverUrl } from '../services/subsonic';
-import { offlineBlobForAlbum } from '../whitelabel/lib/offline';
+import { isDirectSource, offlineBlobForAlbum } from '../whitelabel/lib/offline';
 
 const LIKED_SETS_STORAGE_KEY = 'beatmonkey_liked_sets';
 /** Two focus events in a row must not each cost a play-queue request. */
@@ -154,9 +154,11 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       status: 'loading', isPlaying: false, error: null, activeCueIndex: -1 });
     try {
       let songId = setInfo.songId || setInfo.id;
+      const rawSongId = setInfo.songId?.trim();
+      const requestedSongId = rawSongId && !isDirectSource(rawSongId) ? rawSongId : undefined;
       // Prefer a downloaded copy (White Label Record Bag → Offline). Any failure
       // falls through to the normal stream lookup below.
-      const offlineUrl = await offlineBlobForAlbum(setInfo.id).catch(() => null);
+      const offlineUrl = await offlineBlobForAlbum(setInfo.id, requestedSongId).catch(() => null);
       if (offlineUrl) {
         if (!active()) return;
         const offlineSet = { ...setInfo, songId: offlineUrl };

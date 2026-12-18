@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { getSong } from '../../services/subsonic';
 import { loadStarredSets, toWlSets, useKnownFestivalNames, useWlLibraryStatus } from '../data/library';
 import { useWlNavigate } from '../state/nav';
 import { SetRow } from '../components/SetRow';
@@ -33,7 +34,7 @@ function FavouriteTrackRow({
           <div className="b">{track.title}</div>
           <div className="flags">
             {sub && <span className="mini blue">{sub}</span>}
-            {!track.setId && <span className="mini">NO SET</span>}
+            {!track.setId && !track.mediaId && <span className="mini">NO SET</span>}
             {syncing && <span className="mini sync" data-testid="wl-fav-syncing">SYNC</span>}
           </div>
         </div>
@@ -49,6 +50,27 @@ function FavouriteTrackRow({
       </button>
     </li>
   );
+}
+
+async function resolveFavouriteTarget(
+  track: FavouriteTrack,
+): Promise<{ albumId: string; songId: string | null } | null> {
+  const candidates = [track.mediaId, track.setId]
+    .filter((v): v is string => Boolean(v && v.trim()))
+    .map(v => v.trim())
+    .filter((v, i, arr) => arr.indexOf(v) === i);
+  if (candidates.length === 0) return null;
+
+  for (const candidate of candidates) {
+    const res = await getSong(candidate).catch(() => null);
+    const song = res?.song;
+    const albumId = typeof song?.albumId === 'string' ? song.albumId.trim() : '';
+    if (song?.id === candidate && albumId) {
+      return { albumId, songId: song.id };
+    }
+  }
+
+  return { albumId: track.setId?.trim() || candidates[0], songId: null };
 }
 
 /** HANDOFF §4.5. "Sets" = existing Subsonic stars, "Tracks" = Core favourite track moments. */
@@ -72,10 +94,34 @@ export function BagScreen() {
   const pendingOfflineTasks = useMemo(() => Object.values(offlineTasks), [offlineTasks]);
   const sets = useMemo(() => toWlSets(starred ?? [], known), [starred, known]);
 
+  const openEpochRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      openEpochRef.current += 1;
+    };
+  }, []);
+  useEffect(() => {
+    openEpochRef.current += 1;
+  }, [seg]);
+
   const openFavourite = (track: FavouriteTrack) => {
-    if (!track.setId) return;
-    const at = track.startSeconds !== null && track.startSeconds > 0 ? `?t=${Math.floor(track.startSeconds)}` : '';
-    go(`/dig/set/${encodeURIComponent(track.setId)}${at}`);
+    if (!track.setId && !track.mediaId) return;
+    const epoch = ++openEpochRef.current;
+    void resolveFavouriteTarget(track).then(target => {
+      if (!target || !mountedRef.current || openEpochRef.current !== epoch) return;
+      const params = new URLSearchParams();
+      if (track.startSeconds !== null && track.startSeconds > 0) {
+        params.set('t', String(Math.floor(track.startSeconds)));
+      }
+      if (target.songId) {
+        params.set('song', target.songId);
+      }
+      const qs = params.toString();
+      go(`/dig/set/${encodeURIComponent(target.albumId)}${qs ? `?${qs}` : ''}`);
+    });
   };
 
   const handleRemoveFavourite = async (momentKey: string) => {

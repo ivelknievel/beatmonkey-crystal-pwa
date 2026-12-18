@@ -172,10 +172,11 @@ export async function saveOfflineSet(set: SetInfo, onProgress?: (received: numbe
 /** Returns a blob: URL for a saved set, or null. Caller must revoke nothing: object URLs are cached per song. */
 const blobUrls = new Map<string, string>();
 
-export async function offlineBlobForAlbum(albumId: string): Promise<string | null> {
+export async function offlineBlobForAlbum(albumId: string, requestedSongId?: string | null): Promise<string | null> {
   if (!offlineSupported()) return null;
   const meta = readMeta().find(s => s.albumId === albumId);
   if (!meta) return null;
+  if (requestedSongId && meta.songId !== requestedSongId) return null;
   const cached = blobUrls.get(meta.songId);
   if (cached) return cached;
   try {
@@ -189,6 +190,18 @@ export async function offlineBlobForAlbum(albumId: string): Promise<string | nul
   } catch {
     return null;
   }
+}
+
+/** True when a playing blob: URL belongs to this album's saved offline copy of `songId`. */
+export function isOfflineBlobForSong(
+  currentSongId: string | null | undefined,
+  albumId: string,
+  songId: string,
+): boolean {
+  if (!currentSongId || !currentSongId.startsWith('blob:')) return false;
+  if (blobUrls.get(songId) === currentSongId) return true;
+  const meta = readMeta().find(s => s.albumId === albumId);
+  return Boolean(meta && meta.songId === songId && !blobUrls.has(meta.songId));
 }
 
 export async function removeOfflineSet(albumId: string): Promise<void> {

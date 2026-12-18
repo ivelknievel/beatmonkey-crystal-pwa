@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from '@tanstack/react-router';
+import { useParams, useRouterState } from '@tanstack/react-router';
 import { usePlayerStore } from '../../stores/playerStore';
 import { getAlbum, getCoverUrl } from '../../services/subsonic';
 import { getTracklist } from '../../services/discoveryApi';
@@ -30,6 +30,7 @@ import {
 import { buildMoreFrom, primaryDjName } from '../lib/moreFrom';
 import { useSetExtrasStore } from '../data/setExtras';
 import { heartAndDownloadRecording, useWlOfflineDownloads } from '../state/wlOfflineDownloads';
+import { isOfflineBlobForSong } from '../lib/offline';
 import { buildTrackSpans } from '../lib/boothLogic';
 import { OverviewWaveform } from '../components/booth/OverviewWaveform';
 import { ManualTracklistDialog } from '../components/booth/ManualTracklistDialog';
@@ -55,6 +56,7 @@ function useSetById(id: string): { set: WlSet | null; state: 'loading' | 'ready'
   useEffect(() => {
     if (local) { setState('ready'); return; }
     let alive = true;
+    setRemote(null);
     setState('loading');
     getAlbum(id).then(data => {
       const a = data?.album;
@@ -65,7 +67,7 @@ function useSetById(id: string): { set: WlSet | null; state: 'loading' | 'ready'
     }).catch(() => { if (alive) setState('missing'); });
     return () => { alive = false; };
   }, [id, local, known]);
-  return { set: local ?? remote, state: local ? 'ready' : state };
+  return { set: local ?? (remote?.id === id ? remote : null), state: local ? 'ready' : state };
 }
 
 export function SetScreen() {
@@ -165,17 +167,37 @@ export function SetScreen() {
     return () => { alive = false; };
   }, [menuOpen, set, youtube, youtubeFailed]);
 
-  const startAt = useMemo(() => {
-    try { const v = new URLSearchParams(window.location.search).get('t'); return v === null ? null : parseShareTime(v); } catch { return null; }
-  }, [id]);
-  const [startedFromLink, setStartedFromLink] = useState(false);
+  const searchStr = useRouterState({ select: s => s.location.searchStr });
+  const { startAt, requestedSongId } = useMemo(() => {
+    try {
+      const params = new URLSearchParams(searchStr);
+      const rawT = params.get('t');
+      const rawSong = params.get('song')?.trim() || null;
+      return {
+        startAt: rawT === null ? null : parseShareTime(rawT),
+        requestedSongId: rawSong,
+      };
+    } catch {
+      return { startAt: null, requestedSongId: null };
+    }
+  }, [searchStr]);
+  const effectiveSet = useMemo(
+    () => (set && requestedSongId ? { ...set, songId: requestedSongId } : set),
+    [set, requestedSongId],
+  );
+  const linkKey = startAt !== null ? `${id}:${requestedSongId ?? ''}:${startAt}` : null;
+  const startedLinkKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (startAt === null || !set || startedFromLink) return;
-    setStartedFromLink(true);
+    if (!linkKey || !effectiveSet || startedLinkKeyRef.current === linkKey) return;
+    startedLinkKeyRef.current = linkKey;
     const p = usePlayerStore.getState();
-    if (p.currentSetId === id) { p.seek(startAt); return; }
-    void p.loadSet(set, startAt);
-  }, [startAt, set, id, startedFromLink]);
+    const sameSong =
+      !requestedSongId ||
+      p.currentSongId === requestedSongId ||
+      isOfflineBlobForSong(p.currentSongId, id, requestedSongId);
+    if (p.currentSetId === id && sameSong) { p.seek(startAt!); return; }
+    void p.loadSet(effectiveSet, startAt!);
+  }, [linkKey, effectiveSet, id, requestedSongId, startAt]);
 
   const list = storeTracklist && storeTracklist.length ? storeTracklist : tracks;
   const favourites = useFavouriteTracks(Boolean(list && list.length > 0));
@@ -196,31 +218,39 @@ export function SetScreen() {
   }
 
   const player = usePlayerStore.getState();
+  const sameRequestedSong =
+    !requestedSongId ||
+    currentSongId === requestedSongId ||
+    isOfflineBlobForSong(currentSongId, id, requestedSongId);
   const primary = () => {
-    if (isCurrent) { player.togglePlay(); return; }
-    void player.loadSet(set, 0);
+    if (isCurrent && sameRequestedSong) { player.togglePlay(); return; }
+    void player.loadSet(effectiveSet!, 0);
   };
   const playFromSeconds = (seconds: number) => {
     const target = Math.max(0, seconds);
-    if (isCurrent) { player.seek(target); if (!usePlayerStore.getState().isPlaying) void player.play(); return; }
-    void player.loadSet(set, target);
+    if (isCurrent && sameRequestedSong) { player.seek(target); if (!usePlayerStore.getState().isPlaying) void player.play(); return; }
+    void player.loadSet(effectiveSet!, target);
   };
   const playFrom = (t: TrackCue) => playFromSeconds(t.timeSec);
   const share = async () => {
     await shareRecording(set, isCurrent ? Math.floor(currentTime) : 0, toast, `${set.artist} – ${set.title}`);
   };
-  const primaryLabel = isCurrent ? (isPlaying ? 'Pause' : currentTime > 30 ? `Resume at ${formatDeckTime(currentTime)}` : 'Play set') : 'Play set';
+  const primaryLabel = isCurrent && sameRequestedSong ? (isPlaying ? 'Pause' : currentTime > 30 ? `Resume at ${formatDeckTime(currentTime)}` : 'Play set') : 'Play set';
   const dj = primaryDjName(set.artist) || set.artist;
 
   const startFromZero = () => {
     markPlayed(set.id, false);
     const p = usePlayerStore.getState();
-    if (p.currentSetId === set.id) {
+    const sameSong =
+      !requestedSongId ||
+      p.currentSongId === requestedSongId ||
+      isOfflineBlobForSong(p.currentSongId, set.id, requestedSongId);
+    if (p.currentSetId === set.id && sameSong) {
       p.seek(0);
       if (!usePlayerStore.getState().isPlaying) void p.play();
       return;
     }
-    void p.loadSet(set, 0);
+    void p.loadSet(effectiveSet!, 0);
   };
 
   const shareEntireSet = async () => {
@@ -346,7 +376,7 @@ export function SetScreen() {
       </div>
       <div className="actions">
         <button type="button" className="btn-ink" onClick={primary} aria-busy={status === 'loading' || undefined}>
-          {isPlaying ? <IconPause width={18} height={18} /> : <IconPlay width={18} height={18} />}{status === 'loading' ? 'Loading…' : primaryLabel}
+          {isPlaying && sameRequestedSong ? <IconPause width={18} height={18} /> : <IconPlay width={18} height={18} />}{status === 'loading' ? 'Loading…' : primaryLabel}
         </button>
         <button type="button" className={`round ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? 'Remove from record bag' : 'Add to record bag'} onClick={() => heartAndDownloadRecording(set)}><IconBag /></button>
         <button type="button" className="round" aria-label="Share set" onClick={() => void share()}><IconShare /></button>
@@ -392,9 +422,9 @@ export function SetScreen() {
             seed={set.id}
             duration={duration}
             spans={spans}
-            pos={isCurrent ? currentTime : 0}
+            pos={isCurrent && sameRequestedSong ? currentTime : 0}
             mini
-            onSeek={isCurrent ? t => usePlayerStore.getState().seek(t) : undefined}
+            onSeek={isCurrent && sameRequestedSong ? t => usePlayerStore.getState().seek(t) : undefined}
           />
         </div>
       )}
