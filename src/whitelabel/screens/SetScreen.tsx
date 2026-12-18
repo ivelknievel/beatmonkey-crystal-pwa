@@ -19,10 +19,8 @@ import { useFavouriteActions, useFavouriteTracks } from '../data/favourites';
 import { fetchRecordingAttribution, fetchRecordingSource, type RecordingSourceResponse } from '../lib/wlActions';
 import { buildMoreFrom, primaryDjName } from '../lib/moreFrom';
 import { useSetExtrasStore } from '../data/setExtras';
-import {
-  formatBytes, isOfflineSaved, listOfflineSets, offlineSupported, removeOfflineSet, saveOfflineSet,
-} from '../lib/offline';
-import { pushNotification } from '../lib/wlNotifications';
+import { formatBytes, offlineSupported } from '../lib/offline';
+import { heartAndDownloadRecording, useWlOfflineDownloads } from '../state/wlOfflineDownloads';
 import { buildTrackSpans } from '../lib/boothLogic';
 import { OverviewWaveform } from '../components/booth/OverviewWaveform';
 import { ManualTracklistDialog } from '../components/booth/ManualTracklistDialog';
@@ -73,7 +71,6 @@ export function SetScreen() {
   const currentTime = usePlayerStore(s => (s.currentSetId === id ? s.currentTime : 0));
   const storeTracklist = usePlayerStore(s => (s.currentSetId === id ? s.currentSet?.tracklist : undefined));
   const liked = usePlayerStore(s => s.likedSetIds.includes(id));
-  const toggleLike = usePlayerStore(s => s.toggleLike);
   const [tracks, setTracks] = useState<TrackCue[] | null>(null);
   const [tracklistGeneration, setTracklistGeneration] = useState(0);
   const style = useSleeveStyle(set ?? ({ id, title: '', artist: '', coverArt: '', duration: 0, catNo: '', festivalName: null } as WlSet));
@@ -98,9 +95,13 @@ export function SetScreen() {
   const [manualOpen, setManualOpen] = useState(false);
   const [youtube, setYoutube] = useState<RecordingSourceResponse | null>(null);
   const [youtubeFailed, setYoutubeFailed] = useState(false);
-  const [offline, setOffline] = useState(() => isOfflineSaved(id));
-  const [download, setDownload] = useState<{ received: number; total: number | null } | null>(null);
-  const [offlineBytes, setOfflineBytes] = useState<number | null>(() => listOfflineSets().find(s => s.albumId === id)?.bytes ?? null);
+  const offlineItem = useWlOfflineDownloads(s => s.saved.find(item => item.albumId === id) ?? null);
+  const offlineTask = useWlOfflineDownloads(s => s.tasks[id] ?? null);
+  const offline = Boolean(offlineItem);
+  const offlineBytes = offlineItem?.bytes ?? null;
+  const download = offlineTask?.status === 'downloading'
+    ? { received: offlineTask.received, total: offlineTask.total }
+    : null;
 
   const extras = useSetExtrasStore(s => s.byId[id]);
   const setFestivalOverride = useSetExtrasStore(s => s.setFestivalOverride);
@@ -123,7 +124,7 @@ export function SetScreen() {
     return () => { alive = false; };
   }, [id, set?.title, set?.artist, tracklistGeneration]);
 
-  useEffect(() => { setOffline(isOfflineSaved(id)); setOfflineBytes(listOfflineSets().find(s => s.albumId === id)?.bytes ?? null); }, [id]);
+  useEffect(() => { useWlOfflineDownloads.getState().refreshSaved(); }, [id]);
 
   // YouTube is looked up lazily: only when the menu is opened, so the set page stays quiet.
   useEffect(() => {
@@ -195,32 +196,22 @@ export function SetScreen() {
 
   const toggleOffline = async () => {
     if (!offlineSupported()) { toast('Offline audio is not available in this browser'); return; }
+    const offlineStore = useWlOfflineDownloads.getState();
     if (offline) {
       try {
-        await removeOfflineSet(set.id);
-        setOffline(false); setOfflineBytes(null);
+        await offlineStore.deleteDownload(set.id);
         toast('Download removed');
       } catch (err) {
         toast(err instanceof Error ? err.message : 'Could not remove the download');
       }
       return;
     }
-    try {
-      setDownload({ received: 0, total: null });
-      const saved = await saveOfflineSet(set, (received, total) => setDownload({ received, total }));
-      setOffline(true); setOfflineBytes(saved.bytes);
-      pushNotification({
-        id: `download:${set.id}`,
-        kind: 'download',
-        title: 'Offline download ready',
-        body: set.title,
-        href: `/dig/set/${encodeURIComponent(set.id)}`,
-      });
+    const saved = await offlineStore.startDownload(set, { bypassCellular: true });
+    if (saved) {
       toast('Saved for offline');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not download this set');
-    } finally {
-      setDownload(null);
+    } else {
+      const failed = useWlOfflineDownloads.getState().tasks[set.id];
+      toast(failed?.error || 'Could not download this set');
     }
   };
 
@@ -335,15 +326,39 @@ export function SetScreen() {
         {offline && <span className="pill blue" data-testid="wl-set-offline">OFFLINE</span>}
         {youtube?.found && <span className="pill">YOUTUBE</span>}
         {played && <span className="pill fill">PLAYED</span>}
-        {download && <span className="pill blue">{downloadHint}</span>}
+        {download && <span className="pill blue" data-testid="wl-offline-status">{downloadHint}</span>}
+        {offlineTask?.status === 'cellular_blocked' && <span className="pill warn" data-testid="wl-offline-status">WI-FI ONLY</span>}
+        {offlineTask?.status === 'failed' && <span className="pill warn" data-testid="wl-offline-status">DOWNLOAD FAILED</span>}
       </div>
       <div className="actions">
         <button type="button" className="btn-ink" onClick={primary} aria-busy={status === 'loading' || undefined}>
           {isPlaying ? <IconPause width={18} height={18} /> : <IconPlay width={18} height={18} />}{status === 'loading' ? 'Loading…' : primaryLabel}
         </button>
-        <button type="button" className={`round ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? 'Remove from record bag' : 'Add to record bag'} onClick={() => void toggleLike(set.id)}><IconBag /></button>
+        <button type="button" className={`round ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? 'Remove from record bag' : 'Add to record bag'} onClick={() => heartAndDownloadRecording(set)}><IconBag /></button>
         <button type="button" className="round" aria-label="Share set" onClick={() => void share()}><IconShare /></button>
       </div>
+      {offlineTask && (offlineTask.status === 'failed' || offlineTask.status === 'cellular_blocked') && (
+        <div
+          className="offline-banner"
+          role={offlineTask.status === 'failed' ? 'alert' : 'status'}
+          data-testid="wl-offline-retry-banner"
+        >
+          <span>
+            {offlineTask.status === 'cellular_blocked'
+              ? 'Paused on cellular (Wi-Fi only) — favorite kept.'
+              : `${offlineTask.error || 'Offline download failed'} — favorite kept.`}
+          </span>
+          <button
+            type="button"
+            className="btn-line"
+            onClick={() => void useWlOfflineDownloads.getState().retryDownload(set.id, {
+              bypassCellular: offlineTask.status === 'cellular_blocked',
+            })}
+          >
+            {offlineTask.status === 'cellular_blocked' ? 'Download now' : 'Retry download'}
+          </button>
+        </div>
+      )}
       {list && list.length > 0 && (
         <div className="wavepreview">
           <OverviewWaveform

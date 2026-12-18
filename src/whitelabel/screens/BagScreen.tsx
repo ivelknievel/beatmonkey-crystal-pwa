@@ -4,7 +4,8 @@ import { useWlNavigate } from '../state/nav';
 import { SetRow } from '../components/SetRow';
 import { IconTrash } from '../components/icons';
 import { useFavouriteActions, useFavouriteTracks, type FavouriteTrack } from '../data/favourites';
-import { formatBytes, listOfflineSets, offlineSupported, removeOfflineSet, type OfflineSet } from '../lib/offline';
+import { formatBytes, offlineSupported } from '../lib/offline';
+import { useWlOfflineDownloads } from '../state/wlOfflineDownloads';
 
 type Seg = 'tracks' | 'sets' | 'offline';
 
@@ -55,7 +56,11 @@ export function BagScreen() {
   const go = useWlNavigate();
   const [seg, setSeg] = useState<Seg>('sets');
   const [removeError, setRemoveError] = useState<string | null>(null);
-  const [offlineSets, setOfflineSets] = useState<OfflineSet[]>([]);
+  const offlineSets = useWlOfflineDownloads(s => s.saved);
+  const offlineTasks = useWlOfflineDownloads(s => s.tasks);
+  const refreshOffline = useWlOfflineDownloads(s => s.refreshSaved);
+  const deleteDownload = useWlOfflineDownloads(s => s.deleteDownload);
+  const retryDownload = useWlOfflineDownloads(s => s.retryDownload);
   const [offlineError, setOfflineError] = useState<string | null>(null);
   const starred = useWlLibraryStatus(s => s.starred);
   const state = useWlLibraryStatus(s => s.starredState);
@@ -63,7 +68,8 @@ export function BagScreen() {
   const favourites = useFavouriteTracks(seg === 'tracks');
   const favActions = useFavouriteActions(favourites.reload);
   useEffect(() => { void loadStarredSets(); }, []);
-  useEffect(() => { if (seg === 'offline') setOfflineSets(listOfflineSets()); }, [seg]);
+  useEffect(() => { if (seg === 'offline') refreshOffline(); }, [seg, refreshOffline]);
+  const pendingOfflineTasks = useMemo(() => Object.values(offlineTasks), [offlineTasks]);
   const sets = useMemo(() => toWlSets(starred ?? [], known), [starred, known]);
 
   const openFavourite = (track: FavouriteTrack) => {
@@ -132,11 +138,38 @@ export function BagScreen() {
         <div role="tabpanel" aria-label="Offline">
           {!offlineSupported() ? (
             <div className="empty"><div className="big">offline not available</div>This browser does not expose offline storage.</div>
-          ) : offlineSets.length === 0 ? (
-            <div className="empty"><div className="big">no sets stored offline</div>In the booth, open the ⋮ menu and choose Download for offline.</div>
+          ) : offlineSets.length === 0 && pendingOfflineTasks.length === 0 ? (
+            <div className="empty"><div className="big">no sets stored offline</div>Heart a set to keep it on this device for offline listening.</div>
           ) : (
             <>
               {offlineError && <div className="fav-error" role="alert">{offlineError}</div>}
+              {pendingOfflineTasks.map(task => (
+                <div
+                  key={task.albumId}
+                  className="offline-banner"
+                  role={task.status === 'failed' ? 'alert' : 'status'}
+                  data-testid="wl-offline-retry-banner"
+                >
+                  <span>
+                    {task.set.title}: {task.status === 'downloading'
+                      ? 'Downloading…'
+                      : task.status === 'cellular_blocked'
+                        ? 'Paused on cellular (Wi-Fi only)'
+                        : task.error || 'Download failed'}
+                  </span>
+                  {task.status !== 'downloading' && (
+                    <button
+                      type="button"
+                      className="btn-line"
+                      onClick={() => void retryDownload(task.albumId, {
+                        bypassCellular: task.status === 'cellular_blocked',
+                      })}
+                    >
+                      {task.status === 'cellular_blocked' ? 'Download now' : 'Retry download'}
+                    </button>
+                  )}
+                </div>
+              ))}
               <ul className="rows">
                 {offlineSets.map(item => (
                   <li key={item.albumId} className="row-fav-item">
@@ -151,8 +184,7 @@ export function BagScreen() {
                     <button type="button" className="row-fav-del" aria-label={`Delete ${item.artist} – ${item.title} from offline`}
                       onClick={() => {
                         setOfflineError(null);
-                        void removeOfflineSet(item.albumId)
-                          .then(() => setOfflineSets(listOfflineSets()))
+                        void deleteDownload(item.albumId)
                           .catch(err => setOfflineError(err instanceof Error ? err.message : 'Could not delete this download.'));
                       }}>
                       <IconTrash />

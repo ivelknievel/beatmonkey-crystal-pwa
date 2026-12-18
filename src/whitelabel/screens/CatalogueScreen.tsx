@@ -12,7 +12,7 @@ import {
   mergeDjsByName, mergeSetsById, normalizeSearch3Response,
   type CatalogueFilter as Filter, type CatalogueFilterPredicates, type CatalogueSort as Sort,
 } from '../lib/catalogueLogic';
-import { isOfflineSaved } from '../lib/offline';
+import { useWlOfflineDownloads } from '../state/wlOfflineDownloads';
 import { hasPlaybackProgress } from '../lib/wlPlayed';
 import { useWlUiStore } from '../state/wlUiStore';
 import { useWlNavigate } from '../state/nav';
@@ -76,6 +76,7 @@ export function CatalogueScreen() {
   const pageState = useWlLibraryStatus(s => s.pageState);
   const artists = usePlayerStore(s => s.artists);
   const liked = usePlayerStore(s => s.likedSetIds);
+  const offlineSaved = useWlOfflineDownloads(s => s.saved);
   const currentSetId = usePlayerStore(s => s.currentSetId);
   const q = useWlUiStore(s => s.catalogueQuery);
   const setQ = useWlUiStore(s => s.setCatalogueQuery);
@@ -184,15 +185,16 @@ export function CatalogueScreen() {
   const serverWlSets = useMemo(() => toWlSets(searchSets, known), [searchSets, known]);
 
   const rows = useMemo(() => {
+    const offlineIds = new Set(offlineSaved.map(item => item.albumId));
     const predicates: CatalogueFilterPredicates = {
       hasProgress: id => hasPlaybackProgress(id) || id === currentSetId,
-      isOffline: id => isOfflineSaved(id),
+      isOffline: id => offlineIds.has(id),
     };
     if (!isSearching) return applyFilterAndSort(sets, filter, sort, liked, predicates);
     const localHits = matchLocalQuery(sets, trimmed);
     const merged = mergeSetsById(localHits, serverWlSets);
     return applyFilterAndSort(merged, filter, sort, liked, predicates);
-  }, [isSearching, sets, trimmed, serverWlSets, filter, sort, liked, currentSetId]);
+  }, [isSearching, sets, trimmed, serverWlSets, filter, sort, liked, currentSetId, offlineSaved]);
 
   const djs = useMemo(
     () => mergeDjsByName(artists, isSearching ? searchArtists : [], trimmed),

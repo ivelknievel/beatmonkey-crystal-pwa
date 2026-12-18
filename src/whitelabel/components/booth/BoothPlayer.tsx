@@ -33,8 +33,7 @@ import { ArtistBioSheet } from './ArtistBioSheet';
 import { ArtistGateDialog } from './ArtistGateDialog';
 import { IdentifySheet } from './IdentifySheet';
 import { ManualTracklistDialog } from './ManualTracklistDialog';
-import { isOfflineSaved, saveOfflineSet } from '../../lib/offline';
-import { pushNotification } from '../../lib/wlNotifications';
+import { heartAndDownloadRecording, useWlOfflineDownloads } from '../../state/wlOfflineDownloads';
 import { readPlayhead, usePlayhead } from './playhead';
 import './booth.css';
 
@@ -177,12 +176,13 @@ export function BoothPlayer() {
   const [identifyOpen, setIdentifyOpen] = useState(false);
   const [manualTracklistOpen, setManualTracklistOpen] = useState(false);
   const [artistGate, setArtistGate] = useState<ArtistCheck | null>(null);
-  const [offlineSaved, setOfflineSaved] = useState(false);
-  const [offlineBusy, setOfflineBusy] = useState(false);
+  const offlineSaved = useWlOfflineDownloads(s => (set ? s.saved.some(item => item.albumId === set.id) : false));
+  const offlineTask = useWlOfflineDownloads(s => (set ? s.tasks[set.id] ?? null : null));
+  const offlineBusy = offlineTask?.status === 'downloading';
   const [castBusy, setCastBusy] = useState(false);
   const [castAvailable, setCastAvailable] = useState<boolean | null>(null);
   const [undo, setUndo] = useState<{ t: number; key: number } | null>(null);
-  useEffect(() => { if (set) setOfflineSaved(isOfflineSaved(set.id)); }, [set?.id]);
+  useEffect(() => { if (set) useWlOfflineDownloads.getState().refreshSaved(); }, [set?.id]);
   // Watch whether a cast target is reachable; the element only exists once playback started,
   // so re-subscribe whenever the current song changes.
   useEffect(() => {
@@ -430,23 +430,13 @@ export function BoothPlayer() {
   };
   const downloadOffline = async () => {
     if (offlineBusy) return;
-    setOfflineBusy(true);
     toast('Downloading this set for offline use…');
-    try {
-      await saveOfflineSet(set);
-      setOfflineSaved(true);
-      pushNotification({
-        id: `download:${set.id}`,
-        kind: 'download',
-        title: 'Offline download ready',
-        body: set.title,
-        href: `/dig/set/${encodeURIComponent(set.id)}`,
-      });
+    const saved = await useWlOfflineDownloads.getState().startDownload(set, { bypassCellular: true });
+    if (saved) {
       toast('Saved for offline listening');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not save this set offline');
-    } finally {
-      setOfflineBusy(false);
+    } else {
+      const failed = useWlOfflineDownloads.getState().tasks[set.id];
+      toast(failed?.error || 'Could not save this set offline');
     }
   };
 
@@ -533,6 +523,28 @@ export function BoothPlayer() {
           </button>
         </div>
       )}
+      {offlineTask && (offlineTask.status === 'failed' || offlineTask.status === 'cellular_blocked') && (
+        <div
+          className="booth-error"
+          role={offlineTask.status === 'failed' ? 'alert' : 'status'}
+          data-testid="wl-offline-retry-banner"
+        >
+          <span>
+            {offlineTask.status === 'cellular_blocked'
+              ? 'Paused on cellular (Wi-Fi only)'
+              : offlineTask.error || 'Offline download failed'}
+          </span>{' '}
+          <button
+            type="button"
+            className="btn-line"
+            onClick={() => void useWlOfflineDownloads.getState().retryDownload(set.id, {
+              bypassCellular: offlineTask.status === 'cellular_blocked',
+            })}
+          >
+            {offlineTask.status === 'cellular_blocked' ? 'Download now' : 'Retry download'}
+          </button>
+        </div>
+      )}
       <TurntablePlatter duration={duration} pos={pos} isPlaying={isPlaying} spans={spans} labelBackground={label} catNo={catNo} setId={set.id} vinylColor={vinylColor(set.id)}
         readPos={readPlayhead} onJogPreview={setJogPos} onJogEnd={(t, from) => jump(t, from)}
         onSkip={d => jump(readPlayhead() + d)} onTogglePlay={togglePlay} />
@@ -583,7 +595,7 @@ export function BoothPlayer() {
         <button type="button" className="listbig" aria-label={tracks.length ? `Open tracklist, ${tracks.length} tracks` : 'Open tracklist (none yet)'} onClick={() => setSheet('half')}>
           <IconList /> {tracks.length ? `TRACKLIST · ${tracks.length}` : 'TRACKLIST +'}
         </button>
-        <button type="button" className={`sqbtn ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? 'In your record bag' : 'Add to record bag'} onClick={() => void player.toggleLike(set.id)}>
+        <button type="button" className={`sqbtn ${liked ? 'on' : ''}`} aria-pressed={liked} aria-label={liked ? 'In your record bag' : 'Add to record bag'} onClick={() => heartAndDownloadRecording(set)}>
           <svg viewBox="0 0 24 24" fill={liked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8z" /></svg>
         </button>
       </div>

@@ -5,6 +5,7 @@ import { API_BASE } from '../../services/discoveryApi';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { WL_THEMES, WL_THEME_IDS } from '../theme/themes';
 import { useWlUiStore } from '../state/wlUiStore';
+import { useWlOfflineDownloads } from '../state/wlOfflineDownloads';
 import { buildInfoLabel } from '../data/buildInfo';
 import {
   deckSyncReadLabel,
@@ -77,6 +78,8 @@ type StatusTone = 'idle' | 'busy' | 'ok' | 'err';
 export function StudioScreen() {
   const theme = useWlUiStore(s => s.theme);
   const setTheme = useWlUiStore(s => s.setTheme);
+  const allowCellular = useWlOfflineDownloads(s => s.allowCellular);
+  const setAllowCellular = useWlOfflineDownloads(s => s.setAllowCellular);
   const user = useAuthStore(s => s.user);
   const subsonicUser = useAuthStore(s => s.subsonic_user);
   const logout = useAuthStore(s => s.logout);
@@ -319,6 +322,27 @@ export function StudioScreen() {
               </button>
             );
           })}
+        </div>
+      </fieldset>
+
+      <fieldset className="group">
+        <legend className="gh">Preferences · Offline</legend>
+        <div className="pref-row">
+          <div className="tx">
+            <b>Download over cellular</b>
+            <small>Off = Wi-Fi only when hearting sets. Existing downloads are kept.</small>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={allowCellular}
+            aria-label="Download over cellular"
+            data-testid="wl-cellular-pref"
+            className={`pref-switch ${allowCellular ? 'on' : ''}`}
+            onClick={() => setAllowCellular(!allowCellular)}
+          >
+            {allowCellular ? 'ON' : 'OFF'}
+          </button>
         </div>
       </fieldset>
 

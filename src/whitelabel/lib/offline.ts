@@ -1,4 +1,4 @@
-import { getStreamUrl } from '../../services/subsonic';
+import { getAlbum, getStreamUrl } from '../../services/subsonic';
 import type { SetInfo } from '../../types';
 
 /**
@@ -12,6 +12,7 @@ import type { SetInfo } from '../../types';
 
 const CACHE_NAME = 'bm-offline-audio-v1';
 const META_KEY = 'bm.offline.sets.v1';
+const ALLOW_CELLULAR_KEY = 'bm.offline.allow-cellular.v1';
 
 export interface OfflineSet {
   albumId: string;
@@ -57,10 +58,54 @@ export function offlineSupported(): boolean {
   return typeof caches !== 'undefined' && typeof fetch !== 'undefined' && typeof localStorage !== 'undefined';
 }
 
+export function getAllowCellularDownloads(): boolean {
+  try {
+    return localStorage.getItem(ALLOW_CELLULAR_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setAllowCellularDownloads(allow: boolean): void {
+  try {
+    localStorage.setItem(ALLOW_CELLULAR_KEY, allow ? '1' : '0');
+  } catch {
+    /* storage blocked: keep in-memory preference */
+  }
+}
+
+/** True when the browser reports a cellular or data-saver connection. */
+export function isCellularConnection(): boolean {
+  try {
+    const nav = typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { connection?: { type?: string; saveData?: boolean } })
+      : null;
+    const conn = nav?.connection;
+    if (!conn) return false;
+    return conn.type === 'cellular' || conn.saveData === true;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveDownloadSongId(set: SetInfo): Promise<string> {
+  if (set.songId && !isDirectSource(set.songId)) return set.songId;
+  if (!/^https?:\/\//.test(set.id)) {
+    try {
+      const data = await getAlbum(set.id);
+      const firstSong = data?.album?.song?.[0];
+      if (firstSong?.id) return firstSong.id;
+    } catch {
+      /* fall back to set.id if album metadata is unreachable */
+    }
+  }
+  return set.id;
+}
+
 /** Saves one set's audio stream in the Cache API. Throws with a readable message on failure. */
 export async function saveOfflineSet(set: SetInfo, onProgress?: (received: number, total: number | null) => void): Promise<OfflineSet> {
   if (!offlineSupported()) throw new Error('Offline storage is not available in this browser.');
-  const songId = set.songId || set.id;
+  const songId = await resolveDownloadSongId(set);
   const url = getStreamUrl(songId);
   const response = await fetch(url, { credentials: 'omit' });
   if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
@@ -95,9 +140,13 @@ export async function saveOfflineSet(set: SetInfo, onProgress?: (received: numbe
       },
     });
   } else {
-    body = new Response(await response.arrayBuffer(), {
+    const buf = await response.arrayBuffer();
+    body = new Response(buf, {
       status: 200,
-      headers: { 'Content-Type': response.headers.get('content-type') || 'audio/mpeg' },
+      headers: {
+        'Content-Type': response.headers.get('content-type') || 'audio/mpeg',
+        'Content-Length': String(buf.byteLength),
+      },
     });
   }
 
