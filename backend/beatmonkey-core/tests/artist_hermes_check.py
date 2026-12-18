@@ -67,11 +67,19 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         f.setUp()
         self.addCleanup(f.doCleanups)
         env = dict(
+            ARTIST_REPORTS="1",
             ARTIST_OWNER_ID="7",
             ARTIST_HERMES_BOT_ID="42",
             ARTIST_BRIDGE_DB=str(f.file.parent / "bridge"),
             ARTIST_BRIDGE_KEY=os.urandom(32).hex(),
         )
+        with patch.dict(os.environ, {}, clear=True), patch.object(
+            PluginContext, "register_telegram_handler"
+        ) as reg_disabled:
+            bridge.register(
+                PluginContext(PluginManifest("artist_bridge"), PluginManager())
+            )
+            reg_disabled.assert_not_called()
         with patch.dict(os.environ, env):
             box = bridge.Mailbox()
             transport = Transport()

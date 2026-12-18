@@ -258,4 +258,6 @@ def install(native, adapter):
 
 
 def register(ctx):
+    if os.getenv("ARTIST_REPORTS") != "1":
+        return
     ctx.register_telegram_handler(install)
