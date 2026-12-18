@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { usePlayerStore } from '../../stores/playerStore';
-import { API_BASE, getAccountGeneration } from '../../services/discoveryApi';
+import { API_BASE, getAccountGeneration, getRecentSets } from '../../services/discoveryApi';
 import { getCoverUrl, search3 } from '../../services/subsonic';
 import type { ArtistInfo, SetInfo } from '../../types';
 import {
-  loadNextCataloguePage, toWlSets, useKnownFestivalNames, useWlCatalogueSets, useWlLibraryStatus, type WlSet,
+  loadNextCataloguePage, toWlSets, useKnownFestivalNames, useWlCatalogueSets, useWlLibraryStatus, useWlSets, type WlSet,
 } from '../data/library';
+import { useCrateLibrary } from '../data/crateLibrary';
+import { groupFestivalCrates } from '../lib/festivalCrates';
+import {
+  buildFestivalTabRows, filterFestivalTabRows, type FestivalTabRowKind,
+} from '../lib/catalogueFestivals';
 import {
   CATALOGUE_PAGE_SIZE, CATALOGUE_SEARCH_DEBOUNCE_MS, applyFilterAndSort, matchLocalQuery,
   mergeDjsByName, mergeSetsById, normalizeSearch3Response,
@@ -47,24 +52,23 @@ export function filterSets(
   return applyFilterAndSort(matchLocalQuery(sets, q), filter, sort, liked, predicates);
 }
 
-function FestivalTile({ name }: { name: string }) {
+function FestivalTile({ name, logoName, kind }: { name: string; logoName: string; kind: FestivalTabRowKind }) {
   const [failed, setFailed] = useState(false);
-  if (name === 'Unsorted') {
+  if (kind === 'unsorted') {
     return <div className="th th-fest" aria-hidden="true">?</div>;
+  }
+  if (!logoName || failed) {
+    return <div className="th th-fest" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</div>;
   }
   return (
     <div className="th th-fest" aria-hidden="true">
-      {failed ? (
-        name.slice(0, 2).toUpperCase()
-      ) : (
-        <img
-          src={`${API_BASE}/api/festivals/logo/${encodeURIComponent(name)}`}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailed(true)}
-        />
-      )}
+      <img
+        src={`${API_BASE}/api/festivals/logo/${encodeURIComponent(logoName)}`}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailed(true)}
+      />
     </div>
   );
 }
@@ -72,7 +76,9 @@ function FestivalTile({ name }: { name: string }) {
 export function CatalogueScreen() {
   const go = useWlNavigate();
   const sets = useWlCatalogueSets();
+  const recentSets = useWlSets();
   const known = useKnownFestivalNames();
+  const recentState = useWlLibraryStatus(s => s.recent);
   const hasMorePages = useWlLibraryStatus(s => s.hasMorePages);
   const pageState = useWlLibraryStatus(s => s.pageState);
   const artists = usePlayerStore(s => s.artists);
@@ -85,9 +91,22 @@ export function CatalogueScreen() {
   const [seg, setSeg] = useState<Seg>('sets');
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<Sort>('new');
+  const [selectedCrateKey, setSelectedCrateKey] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const importBtnRef = useRef<HTMLButtonElement>(null);
+
+  const library = useCrateLibrary(recentState === 'ready', recentSets, known);
+  const groupedCrates = useMemo(() => groupFestivalCrates(library.sets), [library.sets]);
+  const festivalRows = useMemo(() => buildFestivalTabRows(groupedCrates), [groupedCrates]);
+  const filteredFestivalRows = useMemo(() => filterFestivalTabRows(festivalRows, q), [festivalRows, q]);
+  const selectedCrate = useMemo(
+    () => (selectedCrateKey ? festivalRows.find(r => r.key === selectedCrateKey) ?? null : null),
+    [festivalRows, selectedCrateKey],
+  );
+  const festivalsError = recentState === 'error' || library.phase === 'error';
+  const festivalsLoading = !festivalsError
+    && (recentState === 'idle' || recentState === 'loading' || library.phase === 'idle' || library.phase === 'loading');
 
   const [searchState, setSearchState] = useState<SearchState>('idle');
   const [searchSets, setSearchSets] = useState<SetInfo[]>([]);
@@ -193,30 +212,29 @@ export function CatalogueScreen() {
       hasProgress: id => hasPlaybackProgress(id) || id === currentSetId,
       isOffline: id => offlineIds.has(id),
     };
+    if (selectedCrate) {
+      return applyFilterAndSort(selectedCrate.sets, filter, sort, liked, predicates);
+    }
     if (!isSearching) return applyFilterAndSort(sets, filter, sort, liked, predicates);
     const localHits = matchLocalQuery(sets, trimmed);
     const merged = mergeSetsById(localHits, serverWlSets);
     return applyFilterAndSort(merged, filter, sort, liked, predicates);
-  }, [isSearching, sets, trimmed, serverWlSets, filter, sort, liked, currentSetId, offlineSaved]);
+  }, [selectedCrate, isSearching, sets, trimmed, serverWlSets, filter, sort, liked, currentSetId, offlineSaved]);
 
   const djs = useMemo(
     () => mergeDjsByName(artists, isSearching ? searchArtists : [], trimmed),
     [artists, isSearching, searchArtists, trimmed],
   );
 
-  const fests = useMemo(() => {
-    const m = new Map<string, number>();
-    sets.forEach(s => { const k = s.festivalName ?? 'Unsorted'; m.set(k, (m.get(k) || 0) + 1); });
-    return [...m.entries()].sort((a, b) => (a[0] === 'Unsorted' ? -1 : b[0] === 'Unsorted' ? 1 : b[1] - a[1]));
-  }, [sets]);
-
-  const metaSummary = !isSearching
-    ? `${rows.length} of ${sets.length} loaded`
-    : searchState === 'loading'
-      ? `${rows.length} ${rows.length === 1 ? 'match' : 'matches'} · searching server…`
-      : searchState === 'error'
-        ? `${rows.length} loaded · server search unavailable`
-        : `${rows.length} ${rows.length === 1 ? 'match' : 'matches'}`;
+  const metaSummary = selectedCrate
+    ? `${rows.length} of ${selectedCrate.sets.length} in ${selectedCrate.label}`
+    : !isSearching
+      ? `${rows.length} of ${sets.length} loaded`
+      : searchState === 'loading'
+        ? `${rows.length} ${rows.length === 1 ? 'match' : 'matches'} · searching server…`
+        : searchState === 'error'
+          ? `${rows.length} loaded · server search unavailable`
+          : `${rows.length} ${rows.length === 1 ? 'match' : 'matches'}`;
 
   return (
     <div className="screen-catalogue">
@@ -236,7 +254,18 @@ export function CatalogueScreen() {
       <div className="searchbar">
         <IconSearch />
         <label htmlFor="wl-cat-search" className="sr-only">Search DJ, title, event, catalogue no. or track</label>
-        <input id="wl-cat-search" ref={inputRef} type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search DJ, event, BM-no., track…" autoComplete="off" />
+        <input
+          id="wl-cat-search"
+          ref={inputRef}
+          type="search"
+          value={q}
+          onChange={e => {
+            setQ(e.target.value);
+            if (selectedCrateKey) setSelectedCrateKey(null);
+          }}
+          placeholder="Search DJ, event, BM-no., track…"
+          autoComplete="off"
+        />
         {q && <button type="button" className="iconbtn sm" aria-label="Clear search" onClick={() => setQ('')}><IconX /></button>}
       </div>
       <div className="seg" role="tablist" aria-label="Catalogue sections">
@@ -250,6 +279,20 @@ export function CatalogueScreen() {
           <div className="chips" role="toolbar" aria-label="Filter sets">
             {FILTERS.map(([k, l]) => <button key={k} type="button" className={`chip sm ${filter === k ? 'on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
           </div>
+          {selectedCrate && (
+            <div className="chips" data-testid="wl-cat-crate-bar">
+              <button
+                type="button"
+                className="chip sm on"
+                data-testid="wl-cat-crate-chip"
+                aria-label={`Clear ${selectedCrate.label} filter`}
+                onClick={() => setSelectedCrateKey(null)}
+              >
+                <span>{selectedCrate.label}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+          )}
           <div className="catmeta">
             <span className="kicker" aria-live="polite" data-testid="wl-cat-meta">{metaSummary}</span>
             <button type="button" className="lnk" onClick={() => setSort(NEXT_SORT[sort])} aria-label={`Sort: ${SORT_LABEL[sort]}. Change sort`}>⇅ {SORT_LABEL[sort]}</button>
@@ -265,7 +308,11 @@ export function CatalogueScreen() {
           {rows.length === 0 && !(isSearching && searchState === 'loading') && (
             <div className="empty"><div className="big">nothing on this shelf</div>Try another search or filter.</div>
           )}
-          {isSearching ? (
+          {selectedCrate ? (
+            <div className="cat-foot">
+              {rows.length > 0 && <div className="loader">— END OF CRATE —</div>}
+            </div>
+          ) : isSearching ? (
             <div className="cat-foot">
               {searchState === 'loading' && (
                 <div className="loader" role="status"><span className="bars"><i /><i /><i /></span>SEARCHING THE SHELF…</div>
@@ -313,7 +360,7 @@ export function CatalogueScreen() {
       {seg === 'djs' && (
         <ul className="rows" role="tabpanel" aria-label="DJs">
           {djs.map(a => (
-            <li key={a.id}><button type="button" className="row row-dj" onClick={() => { setQ(a.name); setSeg('sets'); }}>
+            <li key={a.id}><button type="button" className="row row-dj" onClick={() => { setSelectedCrateKey(null); setQ(a.name); setSeg('sets'); }}>
               <div className="th th-dj" aria-hidden="true" style={a.image ? { backgroundImage: `url("${a.image}")` } : undefined} />
               <div className="row-mid"><div className="a">{a.name}</div><div className="b">{a.genres.join(' · ') || 'DJ'}</div></div>
               <div className="c">{a.setCount}<small>SETS</small></div>
@@ -323,15 +370,49 @@ export function CatalogueScreen() {
         </ul>
       )}
       {seg === 'festivals' && (
-        <ul className="rows" role="tabpanel" aria-label="Festivals">
-          {fests.map(([f, n]) => (
-            <li key={f}><button type="button" className="row row-dj" onClick={() => { setQ(f === 'Unsorted' ? '' : f); setFilter(f === 'Unsorted' ? 'nofest' : 'all'); setSeg('sets'); }}>
-              <FestivalTile name={f} />
-              <div className="row-mid"><div className="a">{f}</div><div className="b">{f === 'Unsorted' ? 'sets without a known event · white labels' : 'detected from set titles'}</div></div>
-              <div className="c">{n}<small>SETS</small></div>
-            </button></li>
-          ))}
-        </ul>
+        <div role="tabpanel" aria-label="Festivals">
+          {festivalsLoading ? (
+            <div className="loader" role="status" data-testid="wl-cat-fests-loading">
+              <span className="bars"><i /><i /><i /></span>LOADING FESTIVALS…
+            </div>
+          ) : festivalsError ? (
+            <div className="cat-banner" role="alert" data-testid="wl-cat-fests-error">
+              <span>Could not load festival crates.</span>
+              <button
+                type="button"
+                className="lnk"
+                onClick={recentState === 'error' ? () => void getRecentSets().catch(() => {}) : library.retry}
+              >
+                Retry library
+              </button>
+            </div>
+          ) : (
+            <ul className="rows">
+              {filteredFestivalRows.map(row => (
+                <li key={row.key}>
+                  <button
+                    type="button"
+                    className="row row-dj"
+                    onClick={() => {
+                      setSelectedCrateKey(row.key);
+                      setQ('');
+                      setFilter('all');
+                      setSeg('sets');
+                    }}
+                  >
+                    <FestivalTile name={row.label} logoName={row.logoName} kind={row.kind} />
+                    <div className="row-mid">
+                      <div className="a">{row.label}</div>
+                      <div className="b">{row.subtitle}</div>
+                    </div>
+                    <div className="c">{row.sets.length}<small>SETS</small></div>
+                  </button>
+                </li>
+              ))}
+              {filteredFestivalRows.length === 0 && <li className="empty">No festivals found.</li>}
+            </ul>
+          )}
+        </div>
       )}
       {importOpen && (
         <ShelfImportSheet
