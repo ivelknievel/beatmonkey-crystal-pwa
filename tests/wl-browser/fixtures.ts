@@ -524,13 +524,25 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
         await json({ detail: typeof options.importError === 'string' ? options.importError : 'synthetic import failure' }, 500);
         return;
       }
-      await json({ job_id: 'fx-yt-job-1', status: 'queued' }, 202);
+      await json({
+        ok: true,
+        queued: true,
+        job_id: 'fx-yt-job-1',
+        status: 'queued',
+        message: 'Import queued',
+      }, 202);
       return;
     }
     if (url.pathname.startsWith('/api/youtube/download/job/') && req.method() === 'GET') {
       const jobId = decodeURIComponent(url.pathname.slice('/api/youtube/download/job/'.length));
       watch.importRequests.push({ method: req.method(), pathname: url.pathname, body: null });
-      await json({ job_id: jobId, status: 'completed' });
+      await json({
+        job_id: jobId,
+        status: 'completed',
+        ok: 1,
+        stdout: 'Fixture DJ 01 @ Awakenings 2026',
+        message: 'Import complete',
+      });
       return;
     }
     if (url.pathname === '/api/soundcloud/jobs' && req.method() === 'POST') {
@@ -546,7 +558,11 @@ export async function fixtures(context: BrowserContext, page: Page, options: Fix
     if (url.pathname.startsWith('/api/soundcloud/jobs/') && req.method() === 'GET') {
       const jobId = decodeURIComponent(url.pathname.slice('/api/soundcloud/jobs/'.length));
       watch.importRequests.push({ method: req.method(), pathname: url.pathname, body: null });
-      await json({ job_id: jobId, status: 'completed' });
+      await json({
+        job_id: jobId,
+        status: 'completed',
+        message: 'Fixture DJ SoundCloud Live Set',
+      });
       return;
     }
     if (url.pathname === '/api/bugreport' && req.method() === 'POST') {

@@ -60,7 +60,7 @@ test('detectProvider recognises youtube.com, youtu.be, m.soundcloud.com and reje
   assert.match(wlImport.formatProviderHint('https://m.soundcloud.com/dj/set'), /SoundCloud/);
 });
 
-test('buildImportRequest always sends fmt mp3 and quality 192k to the matching endpoint', () => {
+test('buildImportRequest sends fmt mp3, quality 192k, and async: true for YouTube only', () => {
   const yt = wlImport.buildImportRequest('  https://youtu.be/abc123  ', 'https://go.beatmonkey.online/');
   assert.deepEqual(yt, {
     provider: 'youtube',
@@ -69,6 +69,7 @@ test('buildImportRequest always sends fmt mp3 and quality 192k to the matching e
       url: 'https://youtu.be/abc123',
       fmt: 'mp3',
       quality: '192k',
+      async: true,
     },
   });
 
@@ -82,6 +83,7 @@ test('buildImportRequest always sends fmt mp3 and quality 192k to the matching e
       quality: '192k',
     },
   });
+  assert.equal('async' in sc.body, false);
 
   assert.equal(wlImport.buildImportRequest('https://vimeo.com/123', 'https://go.beatmonkey.online'), null);
 

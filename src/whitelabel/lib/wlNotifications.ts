@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react';
 export const WL_NOTIFICATIONS_KEY = 'wl-notifications-v1';
 export const WL_NOTIFICATIONS_MAX_ENTRIES = 100;
 
-export type WlNotificationKind = 'update' | 'download' | 'outbox' | (string & {});
+export type WlNotificationKind = 'update' | 'download' | 'outbox' | 'import' | (string & {});
 
 export interface WlNotification {
   id: string;

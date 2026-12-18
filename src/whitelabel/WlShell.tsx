@@ -19,6 +19,7 @@ import { outboxSummary, retryFavouriteOutbox, useFavouriteOutbox } from './data/
 import { applyWlUpdate, dismissWlUpdate, useWlUpdateStore } from './state/wlUpdate';
 import { markSetPlayed } from './lib/wlPlayed';
 import { pushNotification } from './lib/wlNotifications';
+import { resumeImportJobs, stopImportJobPolling } from './state/wlImportJobs';
 
 /** Same session lifecycle as the production RootLayout (focus/visibility re-check, token expiry). */
 function useSessionLifecycle(isAuthCallback: boolean) {
@@ -196,6 +197,18 @@ export function WlShell() {
     if (!isAuthenticated || isAuthCallback) return;
     startFavouriteSync(accountScope);
   }, [isAuthenticated, accountScope, isAuthCallback]);
+
+  // Resume background polling for accepted Shelf import jobs on app start and after login.
+  useEffect(() => {
+    if (!isAuthenticated || isAuthCallback) {
+      stopImportJobPolling();
+      return;
+    }
+    resumeImportJobs();
+    return () => {
+      stopImportJobPolling();
+    };
+  }, [isAuthenticated, isAuthCallback]);
 
   // Notify once when the favourite outbox banner condition turns true (never spam on re-renders).
   const lastOutboxNotifiedCountRef = useRef(0);

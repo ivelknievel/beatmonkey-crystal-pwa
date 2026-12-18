@@ -11,6 +11,7 @@ export interface ImportRequestBody {
   url: string;
   fmt: 'mp3';
   quality: '192k';
+  async?: boolean;
 }
 
 export interface ImportRequestSpec {
@@ -85,7 +86,7 @@ export function formatProviderHint(rawUrl: string): string {
 
 /**
  * Builds the POST endpoint and JSON payload for a recognised YouTube or SoundCloud URL.
- * Always sends `{ url, fmt: 'mp3', quality: '192k' }`.
+ * Always sends `{ url, fmt: 'mp3', quality: '192k' }` and opts into `async: true` for YouTube.
  */
 export function buildImportRequest(rawUrl: string, apiBase = ''): ImportRequestSpec | null {
   const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
@@ -93,14 +94,13 @@ export function buildImportRequest(rawUrl: string, apiBase = ''): ImportRequestS
   if (!provider) return null;
   const base = String(apiBase ?? '').replace(/\/+$/, '');
   const path = provider === 'youtube' ? '/api/youtube/download' : '/api/soundcloud/jobs';
+  const body: ImportRequestBody = provider === 'youtube'
+    ? { url: trimmed, fmt: 'mp3', quality: '192k', async: true }
+    : { url: trimmed, fmt: 'mp3', quality: '192k' };
   return {
     provider,
     endpoint: `${base}${path}`,
-    body: {
-      url: trimmed,
-      fmt: 'mp3',
-      quality: '192k',
-    },
+    body,
   };
 }
 

@@ -7,6 +7,7 @@ import {
   IMPORT_URL_MAX_LENGTH,
   parseJobResponse,
 } from '../lib/wlImport';
+import { notifyImportSuccess, trackImportJob } from '../state/wlImportJobs';
 import { IconBell, IconX } from './icons';
 
 interface Props {
@@ -141,6 +142,16 @@ export function ShelfImportSheet({ onClose, returnFocusTo }: Props) {
       if (parsed.outcome === 'error') {
         setError(parsed.error || 'Import failed.');
         return;
+      }
+
+      if (parsed.outcome === 'success') {
+        notifyImportSuccess(req.provider, parsed.jobId ?? req.body.url, req.body.url, body);
+      } else if (parsed.jobId) {
+        trackImportJob({
+          provider: req.provider,
+          jobId: parsed.jobId,
+          url: req.body.url,
+        });
       }
 
       setStep('done');

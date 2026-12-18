@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { fixtures, login, tab, clean } from './fixtures';
 
-test('Shelf: import button opens dark club sheet, submits YouTube & SoundCloud without polling, and Studio has no import', async ({ page, context }) => {
+test('Shelf: import queues YouTube async & SoundCloud, polls in background, and notifies under Dig bell', async ({ page, context }) => {
   const watch = await fixtures(context, page);
   await login(page);
 
-  // Verify the notifications bell exists at the top right of Dig
+  // Verify the notifications bell exists at the top right of Dig with no unread badge initially
   await expect(page.getByTestId('wl-notifications-btn')).toBeVisible();
+  await expect(page.getByTestId('wl-notifications-badge')).toHaveCount(0);
 
   // Navigate to Shelf ("Catalogue")
   await tab(page, 'Catalogue').click();
@@ -31,7 +32,7 @@ test('Shelf: import button opens dark club sheet, submits YouTube & SoundCloud w
   await expect(sheet.getByTestId('wl-import-error')).toBeVisible();
   expect(watch.importRequests).toHaveLength(0);
 
-  // Valid YouTube link calls POST /api/youtube/download and shows confirmation (no polling)
+  // Valid YouTube link calls POST /api/youtube/download with async: true and shows confirmation immediately
   await urlInput.fill('https://www.youtube.com/watch?v=fixtureSet01');
   await submitBtn.click();
 
@@ -54,12 +55,12 @@ test('Shelf: import button opens dark club sheet, submits YouTube & SoundCloud w
   await sheet.getByTestId('wl-import-close').click();
   await expect(sheet).toHaveCount(0);
 
-  // Exact POST requests only — no GET polling
-  expect(watch.importRequests).toEqual([
+  // Initial POST payloads: YouTube includes async: true; SoundCloud does not
+  expect(watch.importRequests.slice(0, 2)).toEqual([
     {
       method: 'POST',
       pathname: '/api/youtube/download',
-      body: { url: 'https://www.youtube.com/watch?v=fixtureSet01', fmt: 'mp3', quality: '192k' },
+      body: { url: 'https://www.youtube.com/watch?v=fixtureSet01', fmt: 'mp3', quality: '192k', async: true },
     },
     {
       method: 'POST',
@@ -67,6 +68,37 @@ test('Shelf: import button opens dark club sheet, submits YouTube & SoundCloud w
       body: { url: 'https://m.soundcloud.com/fixture-dj/live-set', fmt: 'mp3', quality: '192k' },
     },
   ]);
+
+  // Return to Dig and wait for the 10 s background poll to complete the fixture jobs and show unread badge
+  await tab(page, 'Dig').click();
+  const badge = page.getByTestId('wl-notifications-badge');
+  await expect(badge).toBeVisible({ timeout: 15000 });
+  await expect(badge).toHaveText('2');
+
+  // Open the bell notifications sheet and verify the imported set notifications
+  await page.getByTestId('wl-notifications-btn').click();
+  const notifSheet = page.getByTestId('wl-notifications-sheet');
+  await expect(notifSheet).toBeVisible();
+  await expect(notifSheet.getByText('Set imported').first()).toBeVisible();
+  await expect(notifSheet.getByText('Fixture DJ 01 @ Awakenings 2026')).toBeVisible();
+  await expect(notifSheet.getByText('Fixture DJ SoundCloud Live Set')).toBeVisible();
+
+  // Background GET polls fired for both jobs
+  expect(watch.importRequests).toContainEqual({
+    method: 'GET',
+    pathname: '/api/youtube/download/job/fx-yt-job-1',
+    body: null,
+  });
+  expect(watch.importRequests).toContainEqual({
+    method: 'GET',
+    pathname: '/api/soundcloud/jobs/fx-sc-job-1',
+    body: null,
+  });
+
+  // Clicking the notification navigates to Catalogue/Shelf
+  await notifSheet.getByRole('button', { name: /Fixture DJ 01 @ Awakenings 2026/ }).click();
+  await expect(notifSheet).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'The whole shelf' })).toBeVisible();
 
   // Studio no longer contains the import UI
   await tab(page, 'Studio').click();
